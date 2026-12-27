@@ -1,0 +1,233 @@
+<!DOCTYPE html><html lang="en"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"><title>NCC CONNECT - Camps</title>
+
+<style>
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+    }
+
+    body {
+        font-family: Arial, sans-serif;
+        background: linear-gradient(135deg, #dce8dd 0%, #eef4ef 50%, #d8e5d9 100%);
+        background-attachment: fixed;
+        color: #222;
+    }
+
+    header {
+        background: #123d27;
+        color: white;
+        padding: 22px 7%;
+    }
+
+    header h1 {
+        margin-bottom: 5px;
+    }
+
+    .container {
+        padding: 45px 7%;
+    }
+
+    .page-title {
+        text-align: center;
+        margin-bottom: 35px;
+    }
+
+    .page-title h2 {
+        color: #123d27;
+        font-size: 32px;
+        margin-bottom: 12px;
+    }
+
+    .camp-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 25px;
+    }
+
+    .camp-section {
+        margin-bottom: 45px;
+    }
+
+    .camp-section-title {
+        color: #123d27;
+        font-size: 26px;
+        margin-bottom: 15px;
+    }
+
+    .camp-section-intro {
+        color: #555;
+        line-height: 1.7;
+        margin-bottom: 20px;
+    }
+
+    .camp-overview {
+        max-width: 100%;
+    }
+
+    .camp-card {
+        background: white;
+        padding: 25px;
+        border-radius: 10px;
+        box-shadow: 0 3px 12px rgba(0,0,0,0.1);
+        transition: 0.3s;
+    }
+
+    .camp-card:hover {
+        transform: translateY(-5px);
+    }
+
+    .camp-card h3 {
+        color: #123d27;
+        margin-bottom: 15px;
+    }
+
+    .camp-card p {
+        color: #555;
+        line-height: 1.7;
+        margin-bottom: 10px;
+    }
+
+    .camp-label {
+        font-weight: bold;
+        color: #123d27;
+    }
+
+    .back-button {
+        display: inline-block;
+        margin-top: 35px;
+        background: #123d27;
+        color: white;
+        padding: 12px 25px;
+        text-decoration: none;
+        border-radius: 5px;
+    }
+
+    footer {
+        background: #123d27;
+        color: white;
+        text-align: center;
+        padding: 22px;
+        margin-top: 30px;
+    }
+
+    @media(max-width: 800px) {
+        .camp-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+
+    @media(max-width: 550px) {
+        .camp-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+</head><body><header>
+    <h1>NCC CONNECT</h1>
+    <p>Unity and Discipline</p>
+</header><div class="container"><div class="page-title">
+    <h2>NCC Training Camps</h2>
+    <p>Explore annual, centrally organised, and attachment training camps for NCC cadets.</p>
+</div>
+
+<section class="camp-section">
+    <h2 class="camp-section-title">Annual Training Camps (ATCs / CATCs)</h2>
+    <div class="camp-card camp-overview">
+        <p><span class="camp-label">Duration:</span> 10 days.</p>
+        <p><span class="camp-label">Level and participants:</span>
+            Local or state level for Senior Division (SD), Senior Wing (SW),
+            Junior Division (JD), and Junior Wing (JW) cadets.
+            Each camp has approximately 400–600 cadets.
+        </p>
+    </div>
+</section>
+
+<section class="camp-section">
+    <h2 class="camp-section-title">Centrally Organised Camps (COCs)</h2>
+    <p class="camp-section-intro">
+        General COCs last 12 days and are planned by HQ DGNCC for cadets from all regions.
+        Camp duration may differ where specified below.
+    </p>
+    <div class="camp-grid">
+        <article class="camp-card">
+            <h3>Leadership Camps</h3>
+            <p>Organised on an all-India basis for cadets of all wings.</p>
+        </article>
+
+        <article class="camp-card">
+            <h3>Thal Sainik Camp (TSC)</h3>
+            <p>Held annually in Delhi at the DGNCC Camp for Army Wing cadets.</p>
+        </article>
+
+        <article class="camp-card">
+            <h3>Nau Sainik Camp</h3>
+            <p>Held annually at the national level for Naval Wing cadets.</p>
+        </article>
+
+        <article class="camp-card">
+            <h3>Vayu Sainik Camp</h3>
+            <p>Held annually at the national level for Air Wing cadets.</p>
+        </article>
+
+        <article class="camp-card">
+            <h3>Republic Day Camp (RDC)</h3>
+            <p><span class="camp-label">Duration:</span> 29 December to 30 January (about 33 days).</p>
+            <p><span class="camp-label">Location:</span> Garrison Parade Grounds, Delhi.</p>
+            <p>For selected cadets from all Directorates.</p>
+        </article>
+
+        <article class="camp-card">
+            <h3>Ek Bharat Shreshtha Bharat (EBSB) Camp</h3>
+            <p><span class="camp-label">Duration:</span> 12 days.</p>
+            <p>Organised between paired states for SD/SW and JD/JW cadets.</p>
+        </article>
+
+        <article class="camp-card">
+            <h3>SSB Screening Camp</h3>
+            <p>Held at Officers Training Academies and other centrally organised camps for SD boys and SW girls.</p>
+        </article>
+
+        <article class="camp-card">
+            <h3>Rock Climbing Camp</h3>
+            <p>Organised at designated climbing locations to build stamina and endurance.</p>
+        </article>
+
+        <article class="camp-card">
+            <h3>All India Treks</h3>
+            <p><span class="camp-label">Duration:</span> 10 days.</p>
+            <p>Conducted by designated state directorates under DGNCC.</p>
+        </article>
+    </div>
+</section>
+
+<section class="camp-section">
+    <h2 class="camp-section-title">Attachment Trainings</h2>
+    <div class="camp-grid">
+        <article class="camp-card">
+            <h3>Military Attachment Camp</h3>
+            <p><span class="camp-label">Duration:</span> 12 days.</p>
+            <p>Conducted with Armed Forces units. Selected girl cadets may train at military hospitals.</p>
+            <p>For SD boys and SW girls.</p>
+        </article>
+
+        <article class="camp-card">
+            <h3>Attachment Training (IMA / OTA)</h3>
+            <p><span class="camp-label">Duration:</span> 12 days.</p>
+            <p>Conducted at the Indian Military Academy (IMA) and Officers Training Academy (OTA) for SD/SW cadets.</p>
+        </article>
+    </div>
+</section>
+
+<a href="{{ url_for('index') }}" class="back-button">
+    ← Back to Home
+</a>
+
+</div><footer>
+    <p>© 2026 NCC CONNECT. All Rights Reserved.</p>
+    <p>Unity and Discipline</p>
+</footer></body>
+</html>

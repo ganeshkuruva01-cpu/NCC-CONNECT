@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>NCC Connect - Cadet Dashboard</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    margin: 0;
+    background: #f3f6f3;
+    color: #333;
+}
+
+header {
+    background: #214b2b;
+    color: white;
+    padding: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+header button {
+    background: #d9534f;
+    color: white;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+nav {
+    background: #386b40;
+    padding: 15px;
+}
+
+nav a {
+    color: white;
+    text-decoration: none;
+    margin-right: 20px;
+}
+
+.container {
+    max-width: 1100px;
+    margin: auto;
+    padding: 25px;
+}
+
+.welcome {
+    background: white;
+    padding: 25px;
+    border-radius: 10px;
+    margin-bottom: 25px;
+    box-shadow: 0 2px 8px #ddd;
+}
+
+.welcome h2 {
+    color: #214b2b;
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+}
+
+.card {
+    background: white;
+    padding: 25px;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px #ddd;
+}
+
+.card h3 {
+    color: #214b2b;
+}
+
+.card p {
+    font-size: 28px;
+    font-weight: bold;
+}
+
+.section {
+    background: white;
+    padding: 25px;
+    margin-top: 25px;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px #ddd;
+}
+
+.section h2 {
+    color: #214b2b;
+    margin-bottom: 20px;
+}
+
+.item {
+    padding: 18px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    margin-bottom: 15px;
+}
+
+.item h3 {
+    color: #214b2b;
+}
+
+button.action {
+    background: #214b2b;
+    color: white;
+    padding: 10px 15px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+button:disabled {
+    background: gray;
+    cursor: not-allowed;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 12px;
+    border-bottom: 1px solid #ddd;
+    text-align: left;
+}
+
+th {
+    background: #214b2b;
+    color: white;
+}
+
+.table-container {
+    overflow-x: auto;
+}
+
+footer {
+    background: #214b2b;
+    color: white;
+    text-align: center;
+    padding: 20px;
+    margin-top: 30px;
+}
+
+@media(max-width: 700px) {
+    .cards {
+        grid-template-columns: 1fr;
+    }
+
+    nav a {
+        display: inline-block;
+        margin: 8px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h2>NCC CONNECT | CADET</h2>
+    <button onclick="logout()">Logout</button>
+</header>
+
+<nav>
+    <a href="index.html">Home</a>
+    <a href="#overview">Dashboard</a>
+    <a href="#announcements">Announcements</a>
+    <a href="#camps">NCC Camps</a>
+    <a href="#registrations">My Registrations</a>
+</nav>
+
+<div class="container">
+
+    <section class="welcome" id="overview">
+        <h2>Welcome, <span id="cadetName">Cadet</span>!</h2>
+        <p>Welcome to NCC Connect. Stay updated with NCC activities and camps.</p>
+        <p>Email: <span id="cadetEmail">Loading...</span></p>
+    </section>
+
+    <div class="cards">
+
+        <div class="card">
+            <h3>Available Camps</h3>
+            <p id="campCount">0</p>
+        </div>
+
+        <div class="card">
+            <h3>Announcements</h3>
+            <p id="announcementCount">0</p>
+        </div>
+
+        <div class="card">
+            <h3>My Registrations</h3>
+            <p id="registrationCount">0</p>
+        </div>
+
+    </div>
+
+    <section class="section" id="announcements">
+        <h2>NCC Announcements</h2>
+        <div id="announcementList">
+            Loading announcements...
+        </div>
+    </section>
+
+    <section class="section" id="camps">
+        <h2>Available NCC Camps</h2>
+        <div id="campList">
+            Loading camps...
+        </div>
+    </section>
+
+    <section class="section" id="registrations">
+        <h2>My Camp Registrations</h2>
+
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Camp Name</th>
+                        <th>Location</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+
+                <tbody id="registrationList">
+                    <tr>
+                        <td colspan="4">Loading registrations...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+</div>
+
+<footer>
+    <p>© 2026 NCC Connect | National Cadet Corps</p>
+</footer>
+
+<script>
+
+async function api(url, options = {}) {
+
+    const response = await fetch(url, {
+        ...options,
+        credentials: "include",
+        headers: {
+            "Content-Type": "application/json",
+            ...(options.headers || {})
+        }
+    });
+
+    if (response.status === 401 || response.status === 403) {
+        window.location.href = "/cadet-login";
+        throw new Error("Cadet login required");
+    }
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(data.error || data.message || "Request failed");
+    }
+
+    return data;
+}
+
+// Load Cadet Profile
+
+async function loadProfile() {
+    try {
+        const data = await api("/api/cadet/profile");
+
+        document.getElementById("cadetName").textContent =
+            data.cadet.name;
+
+        document.getElementById("cadetEmail").textContent =
+            data.cadet.email;
+
+    } catch (error) {
+        console.error(error);
+    }
+}
+
+// Load Announcements
+
+async function loadAnnouncements() {
+
+    const container = document.getElementById("announcementList");
+
+    try {
+        const data = await api("/api/cadet/announcements");
+
+        container.innerHTML = "";
+
+        document.getElementById("announcementCount").textContent =
+            data.announcements.length;
+
+        if (data.announcements.length === 0) {
+            container.textContent = "No announcements available.";
+            return;
+        }
+
+        data.announcements.forEach(item => {
+
+            const div = document.createElement("div");
+            div.className = "item";
+
+            const title = document.createElement("h3");
+            title.textContent = item.title;
+
+            const content = document.createElement("p");
+            content.textContent = item.content;
+
+            const date = document.createElement("small");
+            date.textContent = "Published: " + item.created_at;
+
+            div.append(title, content, date);
+            container.appendChild(div);
+        });
+
+    } catch (error) {
+        container.textContent = error.message;
+    }
+}
+
+// Load Camps
+
+async function loadCamps() {
+
+    const container = document.getElementById("campList");
+
+    try {
+        const data = await api("/api/cadet/camps");
+
+        container.innerHTML = "";
+
+        document.getElementById("campCount").textContent =
+            data.camps.length;
+
+        if (data.camps.length === 0) {
+            container.textContent = "No camps available.";
+            return;
+        }
+
+        data.camps.forEach(camp => {
+
+            const div = document.createElement("div");
+            div.className = "item";
+
+            const title = document.createElement("h3");
+            title.textContent = camp.name;
+
+            const location = document.createElement("p");
+            location.textContent = "Location: " + camp.location;
+
+            const date = document.createElement("p");
+            date.textContent = "Dates: " + camp.start_date + " to " + camp.end_date;
+
+            const description = document.createElement("p");
+            description.textContent = camp.description;
+
+            const button = document.createElement("button");
+            button.className = "action";
+            button.textContent = "Register for Camp";
+
+            button.addEventListener("click", () => {
+                registerCamp(camp.id, button);
+            });
+
+            div.append(title, location, date, description, button);
+            container.appendChild(div);
+        });
+
+    } catch (error) {
+        container.textContent = error.message;
+    }
+}
+
+// Register for Camp
+
+async function registerCamp(campId, button) {
+
+    button.disabled = true;
+    button.textContent = "Registering...";
+
+    try {
+        const data = await api("/api/cadet/register-camp", {
+            method: "POST",
+            body: JSON.stringify({
+                camp_id: campId
+            })
+        });
+
+        alert(data.message);
+
+        await loadRegistrations();
+
+    } catch (error) {
+        alert(error.message);
+    } finally {
+        button.disabled = false;
+        button.textContent = "Register for Camp";
+    }
+}
+
+// Load My Registrations
+
+async function loadRegistrations() {
+
+    const table = document.getElementById("registrationList");
+
+    try {
+        const data = await api("/api/cadet/my-registrations");
+
+        table.innerHTML = "";
+
+        document.getElementById("registrationCount").textContent =
+            data.registrations.length;
+
+        if (data.registrations.length === 0) {
+            table.innerHTML =
+                "<tr><td colspan='4'>No registrations yet</td></tr>";
+            return;
+        }
+
+        data.registrations.forEach(item => {
+
+            const row = document.createElement("tr");
+
+            [
+                item.name,
+                item.location,
+                item.start_date + " to " + item.end_date,
+                item.status
+            ].forEach(value => {
+
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.appendChild(cell);
+
+            });
+
+            table.appendChild(row);
+        });
+
+    } catch (error) {
+        table.innerHTML =
+            "<tr><td colspan='4'>Unable to load registrations</td></tr>";
+    }
+}
+
+// Logout
+
+async function logout() {
+    try {
+        await api("/api/cadet/logout", {
+            method: "POST",
+            body: JSON.stringify({})
+        });
+    } finally {
+        window.location.href = "/cadet-login";
+    }
+}
+
+// Initial Loading
+
+loadProfile();
+loadAnnouncements();
+loadCamps();
+loadRegistrations();
+
+</script>
+
+</body>
+</html>

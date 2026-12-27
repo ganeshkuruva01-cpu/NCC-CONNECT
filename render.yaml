@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: ncc-connect
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --workers 1 --bind 0.0.0.0:$PORT --access-logfile - --error-logfile -
+    healthCheckPath: /
+    disk:
+      name: ncc-connect-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NCC_CONNECT_DATABASE
+        value: /var/data/ncc_connect.db
+      - key: NCC_CONNECT_SECRET_KEY
+        generateValue: true
+      - key: NCC_CONNECT_HTTPS
+        value: "1"

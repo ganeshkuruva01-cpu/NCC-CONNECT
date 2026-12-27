@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NCC Connect Admin</title>
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background-color: #eef2f7;
+    background-image: url("../static/background.jpg");
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+    margin: 0;
+    padding: 20px;
+}
+header {
+    background: rgba(18, 60, 105, 0.92);
+    color: white;
+    padding: 20px;
+    border-radius: 10px;
+}
+.card {
+    background: rgba(255, 255, 255, 0.84);
+    padding: 20px;
+    margin-top: 20px;
+    border-radius: 10px;
+}
+input, textarea, button {
+    padding: 10px;
+    margin: 6px 0;
+    width: 100%;
+    box-sizing: border-box;
+}
+button {
+    background: #123c69;
+    color: white;
+    border: none;
+    cursor: pointer;
+    border-radius: 5px;
+}
+.delete {
+    background: #c62828;
+}
+.edit {
+    background: #278447;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+th, td {
+    border: 1px solid #ddd;
+    padding: 8px;
+    text-align: left;
+}
+th {
+    background: #123c69;
+    color: white;
+}
+.managed-item {
+    margin: 12px 0;
+    padding: 14px;
+    border: 1px solid #d5dde5;
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+}
+.managed-item h4 {
+    margin: 0 0 8px;
+}
+.managed-item button {
+    width: auto;
+    min-width: 90px;
+    margin-right: 8px;
+}
+@media (max-width: 600px) {
+    body {
+        padding: 12px;
+    }
+
+    .card {
+        padding: 14px;
+    }
+
+    table {
+        display: block;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>NCC Connect Admin Dashboard</h1>
+<p>Manage NCC Cadets</p>
+<button onclick="logout()">Logout</button>
+</header>
+
+<div class="card">
+<h2>Dashboard Statistics</h2>
+<p>Total Cadets: <span id="totalCadets">0</span></p>
+<p>Total Camps: <span id="totalCamps">0</span></p>
+<p>Camp Registrations: <span id="totalRegistrations">0</span></p>
+<p>Announcements: <span id="totalAnnouncements">0</span></p>
+<p id="statsMessage" role="status" aria-live="polite"></p>
+</div>
+
+<div class="card">
+<h2>Add Cadet</h2>
+<p>New cadets added here and cadets who use <a href="/cadet-register">Cadet Registration</a> appear in the list below.</p>
+
+<input id="name" placeholder="Cadet Name">
+<input id="email" type="email" placeholder="Cadet Email" autocomplete="email">
+<input id="password" type="password" placeholder="Password" autocomplete="new-password">
+<input id="regimental" placeholder="Regimental Number">
+
+<button onclick="addCadet()">Add Cadet</button>
+<p id="message" role="status" aria-live="polite"></p>
+</div>
+
+<div class="card">
+<h2>Search Cadets</h2>
+<input id="search" placeholder="Search name, email or regimental number"
+oninput="loadCadets()">
+
+<h3>Cadet List</h3>
+
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Name</th>
+<th>Email</th>
+<th>Regimental No</th>
+<th>Actions</th>
+</tr>
+</thead>
+<tbody id="cadetTable"></tbody>
+</table>
+</div>
+
+<div class="card">
+<h2>Create Announcement</h2>
+<input id="announcementTitle" placeholder="Announcement Title">
+<textarea id="announcementContent" placeholder="Announcement Content"></textarea>
+<button onclick="addAnnouncement()">Publish Announcement</button>
+<p id="announcementMessage" role="status" aria-live="polite"></p>
+<h3>Current Announcements</h3>
+<div id="announcementList" aria-live="polite">Loading announcements...</div>
+</div>
+
+<div class="card">
+<h2>Create Camp</h2>
+<input id="campName" placeholder="Camp Name">
+<input id="campLocation" placeholder="Camp Location">
+<label for="campStartDate">Start Date</label>
+<input id="campStartDate" type="date" required>
+<label for="campEndDate">End Date</label>
+<input id="campEndDate" type="date" required>
+<textarea id="campDescription" placeholder="Camp Description"></textarea>
+<button onclick="addCamp()">Create Camp</button>
+<p id="campMessage" role="status" aria-live="polite"></p>
+<h3>Current Camps</h3>
+<div id="campList" aria-live="polite">Loading camps...</div>
+</div>
+
+<script>
+
+async function api(url, options = {}) {
+    const response = await fetch(url, {
+        credentials: "include",
+        headers: {"Content-Type": "application/json"},
+        ...options
+    });
+
+    const data = await response.json();
+
+    if (response.status === 401) {
+        window.location.href = "/login";
+        throw new Error("Please login again");
+    }
+
+    if (!response.ok) {
+        throw new Error(data.error || "Request failed");
+    }
+
+    return data;
+}
+
+async function loadStats() {
+    try {
+        const data = await api("/api/admin/stats");
+
+        document.getElementById("totalCadets").textContent = data.cadets;
+        document.getElementById("totalCamps").textContent = data.camps;
+        document.getElementById("totalRegistrations").textContent = data.registrations;
+        document.getElementById("totalAnnouncements").textContent = data.announcements;
+        document.getElementById("statsMessage").textContent = "";
+    } catch (e) {
+        document.getElementById("totalCadets").textContent = "Unavailable";
+        document.getElementById("totalCamps").textContent = "Unavailable";
+        document.getElementById("totalRegistrations").textContent = "Unavailable";
+        document.getElementById("totalAnnouncements").textContent = "Unavailable";
+        document.getElementById("statsMessage").textContent =
+            "Could not load dashboard statistics: " + e.message;
+    }
+}
+
+async function loadCadets() {
+    try {
+        const search = document.getElementById("search").value;
+        const data = await api("/api/admin/cadets?search=" + encodeURIComponent(search));
+
+        const table = document.getElementById("cadetTable");
+        table.innerHTML = "";
+
+        if (data.length === 0) {
+            const row = document.createElement("tr");
+            const cell = document.createElement("td");
+            cell.colSpan = 5;
+            cell.textContent = search ? "No cadets match this search." : "No cadets registered yet.";
+            row.appendChild(cell);
+            table.appendChild(row);
+            return;
+        }
+
+        data.forEach(cadet => {
+            const row = document.createElement("tr");
+
+            const values = [
+                cadet.id,
+                cadet.name,
+                cadet.email,
+                cadet.regimental_number || ""
+            ];
+
+            values.forEach(value => {
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.appendChild(cell);
+            });
+
+            const actions = document.createElement("td");
+
+            const editBtn = document.createElement("button");
+            editBtn.textContent = "Edit";
+            editBtn.className = "edit";
+            editBtn.onclick = () => editCadet(cadet);
+
+            const deleteBtn = document.createElement("button");
+            deleteBtn.textContent = "Delete";
+            deleteBtn.className = "delete";
+            deleteBtn.onclick = () => deleteCadet(cadet.id);
+
+            actions.appendChild(editBtn);
+            actions.appendChild(deleteBtn);
+            row.appendChild(actions);
+
+            table.appendChild(row);
+        });
+
+    } catch (e) {
+        const table = document.getElementById("cadetTable");
+        table.innerHTML = "";
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 5;
+        cell.textContent = "Could not load cadets: " + e.message;
+        row.appendChild(cell);
+        table.appendChild(row);
+    }
+}
+
+async function addCadet() {
+    try {
+        const data = {
+            name: document.getElementById("name").value,
+            email: document.getElementById("email").value,
+            password: document.getElementById("password").value,
+            regimental_number: document.getElementById("regimental").value
+        };
+
+        const result = await api("/api/admin/cadets", {
+            method: "POST",
+            body: JSON.stringify(data)
+        });
+
+        document.getElementById("message").textContent = result.message;
+
+        document.getElementById("name").value = "";
+        document.getElementById("email").value = "";
+        document.getElementById("password").value = "";
+        document.getElementById("regimental").value = "";
+
+        loadCadets();
+        loadStats();
+
+    } catch (e) {
+        document.getElementById("message").textContent = e.message;
+    }
+}
+
+async function editCadet(cadet) {
+    const name = prompt("Enter Cadet Name", cadet.name);
+    if (name === null) return;
+
+    const email = prompt("Enter Cadet Email", cadet.email);
+    if (email === null) return;
+
+    const regimental = prompt(
+        "Enter Regimental Number",
+        cadet.regimental_number || ""
+    );
+    if (regimental === null) return;
+
+    const password = prompt("New Password (leave blank to keep current)");
+
+    try {
+        const result = await api("/api/admin/cadets/" + cadet.id, {
+            method: "PUT",
+            body: JSON.stringify({
+                name,
+                email,
+                regimental_number: regimental,
+                password: password || ""
+            })
+        });
+
+        alert(result.message);
+        loadCadets();
+
+    } catch (e) {
+        alert(e.message);
+    }
+}
+
+async function deleteCadet(id) {
+    if (!confirm("Are you sure you want to delete this cadet?")) return;
+
+    try {
+        const result = await api("/api/admin/cadets/" + id, {
+            method: "DELETE"
+        });
+
+        alert(result.message);
+        loadCadets();
+        loadStats();
+
+    } catch (e) {
+        alert(e.message);
+    }
+}
+
+async function addAnnouncement() {
+    const message = document.getElementById("announcementMessage");
+    try {
+        const result = await api("/api/admin/announcements", {
+            method: "POST",
+            body: JSON.stringify({
+                title: document.getElementById("announcementTitle").value,
+                content: document.getElementById("announcementContent").value
+            })
+        });
+
+        message.textContent = result.message;
+        document.getElementById("announcementTitle").value = "";
+        document.getElementById("announcementContent").value = "";
+        await loadAnnouncements();
+        loadStats();
+
+    } catch (e) {
+        message.textContent = e.message;
+    }
+}
+
+async function loadAnnouncements() {
+    const container = document.getElementById("announcementList");
+    container.textContent = "Loading announcements...";
+
+    try {
+        const announcements = await api("/api/admin/announcements");
+        container.replaceChildren();
+
+        if (announcements.length === 0) {
+            container.textContent = "No announcements have been published.";
+            return;
+        }
+
+        announcements.forEach(announcement => {
+            const item = document.createElement("article");
+            const title = document.createElement("h4");
+            const content = document.createElement("p");
+            const actions = document.createElement("div");
+            const editButton = document.createElement("button");
+            const deleteButton = document.createElement("button");
+
+            title.textContent = announcement.title;
+            content.textContent = announcement.content;
+            editButton.textContent = "Edit";
+            editButton.className = "edit";
+            editButton.onclick = () => editAnnouncement(announcement);
+            deleteButton.textContent = "Delete";
+            deleteButton.className = "delete";
+            deleteButton.onclick = () => deleteAnnouncement(announcement.id);
+            actions.append(editButton, deleteButton);
+            item.append(title, content, actions);
+            item.className = "managed-item";
+            container.appendChild(item);
+        });
+    } catch (e) {
+        container.textContent = "Could not load announcements: " + e.message;
+    }
+}
+
+async function editAnnouncement(announcement) {
+    const title = prompt("Announcement title", announcement.title);
+    if (title === null) return;
+    const content = prompt("Announcement content", announcement.content);
+    if (content === null) return;
+
+    try {
+        const result = await api("/api/admin/announcements/" + announcement.id, {
+            method: "PUT",
+            body: JSON.stringify({title, content})
+        });
+        document.getElementById("announcementMessage").textContent = result.message;
+        await loadAnnouncements();
+        await loadStats();
+    } catch (e) {
+        document.getElementById("announcementMessage").textContent = e.message;
+    }
+}
+
+async function deleteAnnouncement(id) {
+    if (!confirm("Delete this announcement?")) return;
+
+    try {
+        const result = await api("/api/admin/announcements/" + id, {
+            method: "DELETE"
+        });
+        document.getElementById("announcementMessage").textContent = result.message;
+        await loadAnnouncements();
+        await loadStats();
+    } catch (e) {
+        document.getElementById("announcementMessage").textContent = e.message;
+    }
+}
+
+async function addCamp() {
+    const message = document.getElementById("campMessage");
+    try {
+        const result = await api("/api/admin/camps", {
+            method: "POST",
+            body: JSON.stringify({
+                name: document.getElementById("campName").value,
+                location: document.getElementById("campLocation").value,
+                start_date: document.getElementById("campStartDate").value,
+                end_date: document.getElementById("campEndDate").value,
+                description: document.getElementById("campDescription").value
+            })
+        });
+
+        message.textContent = result.message;
+        document.getElementById("campName").value = "";
+        document.getElementById("campLocation").value = "";
+        document.getElementById("campStartDate").value = "";
+        document.getElementById("campEndDate").value = "";
+        document.getElementById("campDescription").value = "";
+        await loadCamps();
+        loadStats();
+
+    } catch (e) {
+        message.textContent = e.message;
+    }
+}
+
+async function loadCamps() {
+    const container = document.getElementById("campList");
+    container.textContent = "Loading camps...";
+
+    try {
+        const camps = await api("/api/admin/camps");
+        container.replaceChildren();
+
+        if (camps.length === 0) {
+            container.textContent = "No camps have been created.";
+            return;
+        }
+
+        camps.forEach(camp => {
+            const item = document.createElement("article");
+            const title = document.createElement("h4");
+            const details = document.createElement("p");
+            const description = document.createElement("p");
+            const actions = document.createElement("div");
+            const editButton = document.createElement("button");
+            const deleteButton = document.createElement("button");
+
+            title.textContent = camp.name;
+            details.textContent = camp.location + " | " +
+                camp.start_date + " to " + camp.end_date;
+            description.textContent = camp.description || "";
+            editButton.textContent = "Edit";
+            editButton.className = "edit";
+            editButton.onclick = () => editCamp(camp);
+            deleteButton.textContent = "Delete";
+            deleteButton.className = "delete";
+            deleteButton.onclick = () => deleteCamp(camp.id);
+            actions.append(editButton, deleteButton);
+            item.append(title, details, description, actions);
+            item.className = "managed-item";
+            container.appendChild(item);
+        });
+    } catch (e) {
+        container.textContent = "Could not load camps: " + e.message;
+    }
+}
+
+async function editCamp(camp) {
+    const name = prompt("Camp name", camp.name);
+    if (name === null) return;
+    const location = prompt("Camp location", camp.location);
+    if (location === null) return;
+    const startDate = prompt("Camp start date (YYYY-MM-DD)", camp.start_date);
+    if (startDate === null) return;
+    const endDate = prompt("Camp end date (YYYY-MM-DD)", camp.end_date);
+    if (endDate === null) return;
+    const description = prompt("Camp description", camp.description || "");
+    if (description === null) return;
+
+    try {
+        const result = await api("/api/admin/camps/" + camp.id, {
+            method: "PUT",
+            body: JSON.stringify({
+                name,
+                location,
+                start_date: startDate,
+                end_date: endDate,
+                description
+            })
+        });
+        document.getElementById("campMessage").textContent = result.message;
+        await loadCamps();
+        await loadStats();
+    } catch (e) {
+        document.getElementById("campMessage").textContent = e.message;
+    }
+}
+
+async function deleteCamp(id) {
+    if (!confirm("Delete this camp and its registrations?")) return;
+
+    try {
+        const result = await api("/api/admin/camps/" + id, {
+            method: "DELETE"
+        });
+        document.getElementById("campMessage").textContent = result.message;
+        await loadCamps();
+        await loadStats();
+    } catch (e) {
+        document.getElementById("campMessage").textContent = e.message;
+    }
+}
+
+async function logout() {
+    await api("/api/admin/logout", {method: "POST"});
+    window.location.href = "/login";
+}
+
+loadStats();
+loadCadets();
+loadAnnouncements();
+loadCamps();
+
+</script>
+</body>
+</html>

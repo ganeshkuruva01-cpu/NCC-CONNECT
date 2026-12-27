@@ -1,0 +1,1 @@
+{ file: ""D:\ncc photos.8.jpeg"", caption: "temple cleaning" }

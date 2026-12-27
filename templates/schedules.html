@@ -1,0 +1,196 @@
+<!DOCTYPE html><html>
+<head>
+    <title>NCC CONNECT - Schedules</title>
+    <link rel="stylesheet"
+    href="{{ url_for('static', filename='style.css') }}"><style>
+    body {
+        min-height: 100vh;
+        background-image:
+            linear-gradient(rgba(242, 246, 242, 0.42), rgba(247, 245, 237, 0.52)),
+            url("{{ url_for('static', filename='ncc_schedule_cadets.jpg') }}");
+        background-position: center;
+        background-size: cover;
+        background-repeat: no-repeat;
+        background-attachment: fixed;
+    }
+
+    .schedule-container {
+        padding: 50px 7%;
+        min-height: 70vh;
+    }
+
+    .schedule-title {
+        text-align: center;
+        color: #123d27;
+        margin-bottom: 30px;
+    }
+
+    .schedule-table {
+        width: 100%;
+        min-width: 900px;
+        border-collapse: collapse;
+        background: white;
+        box-shadow: 0 3px 12px rgba(0,0,0,0.1);
+    }
+
+    .schedule-table-wrap {
+        overflow-x: auto;
+    }
+
+    .schedule-table th,
+    .schedule-table td {
+        padding: 16px;
+        border: 1px solid #ddd;
+        text-align: center;
+    }
+
+    .schedule-table th {
+        background: #123d27;
+        color: white;
+    }
+
+    .schedule-table tr:nth-child(even) {
+        background: #eaf1eb;
+    }
+
+    .back-button {
+        display: inline-block;
+        margin-top: 25px;
+        padding: 12px 25px;
+        background: #123d27;
+        color: white;
+        text-decoration: none;
+        border-radius: 5px;
+    }
+
+    @media(max-width:600px) {
+        .schedule-container {
+            padding: 30px 4%;
+        }
+
+        .schedule-table {
+            font-size: 12px;
+        }
+
+        .schedule-table th,
+        .schedule-table td {
+            padding: 8px;
+        }
+    }
+</style>
+
+</head><body><header>
+    <h1>NCC CONNECT</h1>
+    <p>Unity and Discipline</p>
+</header><div class="schedule-container"><div class="schedule-title">
+    <h2>NCC Training Schedules</h2>
+    <p>Monthly plan: 10 parade sessions with physical training, drill, classes, and NCC topic practice.</p>
+    <p>Dates should follow your unit's official parade notice. Suggested session time: 4:00 to 6:00 PM.</p>
+</div>
+
+<div class="schedule-table-wrap">
+<table class="schedule-table">
+    <thead>
+        <tr>
+            <th scope="col">Parade</th>
+            <th scope="col">Time</th>
+            <th scope="col">Physical Activity</th>
+            <th scope="col">Drill</th>
+            <th scope="col">Class / NCC Topic</th>
+            <th scope="col">Topic Practice</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <th scope="row">1</th>
+            <td>4:00 to 6:00 PM</td>
+            <td>Warm-up, mobility, and light jog</td>
+            <td>Fall-in, attention, stand-at-ease, and saluting</td>
+            <td>NCC structure, ranks, and discipline</td>
+            <td>Commands and correct saluting</td>
+        </tr>
+        <tr>
+            <th scope="row">2</th>
+            <td>4:00 to 6:00 PM</td>
+            <td>Endurance walk and stretching</td>
+            <td>Squad formation, dressing, and alignment</td>
+            <td>Drill commands and parade procedure</td>
+            <td>Word-of-command practice in squads</td>
+        </tr>
+        <tr>
+            <th scope="row">3</th>
+            <td>4:00 to 6:00 PM</td>
+            <td>Agility and shuttle runs</td>
+            <td>Marching, turns, and halts</td>
+            <td>Map reading and compass basics</td>
+            <td>Identify map symbols and directions</td>
+        </tr>
+        <tr>
+            <th scope="row">4</th>
+            <td>4:00 to 6:00 PM</td>
+            <td>Body-weight fitness circuit</td>
+            <td>Squad drill revision</td>
+            <td>First aid and personal safety</td>
+            <td>Instructor-led bandage and response demonstration</td>
+        </tr>
+        <tr>
+            <th scope="row">5</th>
+            <td>4:00 to 6:00 PM</td>
+            <td>Jogging and stamina work</td>
+            <td>Route march, pace, and halts</td>
+            <td>Leadership and teamwork</td>
+            <td>Cadet command rotation and team task</td>
+        </tr>
+        <tr>
+            <th scope="row">6</th>
+            <td>4:00 to 6:00 PM</td>
+            <td>Flexibility and core exercises</td>
+            <td>Saluting, dressing, and inspection</td>
+            <td>Disaster management</td>
+            <td>Evacuation and emergency communication scenario</td>
+        </tr>
+        <tr>
+            <th scope="row">7</th>
+            <td>4:00 to 6:00 PM</td>
+            <td>Relay and coordination activities</td>
+            <td>Squad formations and movement</td>
+            <td>Communication and signals</td>
+            <td>Practice clear commands and approved hand signals</td>
+        </tr>
+        <tr>
+            <th scope="row">8</th>
+            <td>4:00 to 6:00 PM</td>
+            <td>Fitness circuit and cool-down</td>
+            <td>Ceremonial drill sequence</td>
+            <td>National integration and NCC history</td>
+            <td>Group quiz and short presentations</td>
+        </tr>
+        <tr>
+            <th scope="row">9</th>
+            <td>4:00 to 6:00 PM</td>
+            <td>Team games and conditioning</td>
+            <td>Parade sequence rehearsal</td>
+            <td>Community service and citizenship</td>
+            <td>Plan a small service activity in teams</td>
+        </tr>
+        <tr>
+            <th scope="row">10</th>
+            <td>4:00 to 6:00 PM</td>
+            <td>Fitness progress check</td>
+            <td>Full parade drill rehearsal</td>
+            <td>Revision of monthly NCC topics</td>
+            <td>Practical review, quiz, and feedback</td>
+        </tr>
+    </tbody>
+</table>
+</div>
+
+<a href="{{ url_for('index') }}" class="back-button">
+    Back to Home
+</a>
+
+</div><footer>
+    <p>© 2026 NCC CONNECT. All Rights Reserved.</p>
+    <p>Unity and Discipline</p>
+</footer></body>
+</html>

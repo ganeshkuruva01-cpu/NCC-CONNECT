@@ -1,0 +1,302 @@
+/* =================================
+   NCC CONNECT - WEBSITE DESIGN
+   ================================= */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    min-height: 100vh;
+
+    /* YOUR OWN BACKGROUND PHOTO */
+    background-image:
+        linear-gradient(
+            rgba(0, 35, 20, 0.55),
+            rgba(0, 35, 20, 0.55)
+        ),
+        url("/static/background.jpg");
+
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+}
+
+/* NAVIGATION BAR */
+
+nav, header {
+    background: rgba(0, 75, 40, 0.95);
+    color: white;
+}
+
+nav a {
+    color: white;
+    text-decoration: none;
+    font-weight: bold;
+    transition: 0.3s;
+}
+
+nav a:hover {
+    color: #ffc107;
+}
+
+/* WELCOME SECTION */
+
+.hero {
+    min-height: 380px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 50px 20px;
+    color: white;
+
+    background: rgba(0, 45, 25, 0.45);
+}
+
+.hero h1 {
+    font-size: 38px;
+    margin-bottom: 20px;
+}
+
+.hero p {
+    font-size: 17px;
+    line-height: 1.7;
+    max-width: 750px;
+}
+
+/* EXPLORE SECTION */
+
+section {
+    padding: 45px 25px;
+}
+
+.explore-section {
+    background: rgba(255, 255, 255, 0.94);
+    color: #173b28;
+    text-align: center;
+}
+
+.explore-section h2 {
+    font-size: 28px;
+    margin-bottom: 12px;
+}
+
+/* FEATURE CARDS */
+
+.cards,
+.card-container {
+    display: grid;
+    grid-template-columns:
+        repeat(auto-fit, minmax(250px, 1fr));
+    gap: 25px;
+    padding: 25px;
+}
+
+.card {
+    background: rgba(255, 255, 255, 0.96);
+    color: #222;
+    padding: 30px 20px;
+    text-align: center;
+    border-radius: 12px;
+
+    box-shadow: 0 5px 15px rgba(0,0,0,0.12);
+
+    transition: transform 0.3s ease,
+                box-shadow 0.3s ease;
+}
+
+.card:hover {
+    transform: translateY(-7px);
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+}
+
+.card h3 {
+    color: #064b2b;
+    margin: 15px 0;
+}
+
+.card p {
+    color: #666;
+    line-height: 1.6;
+}
+
+/* BUTTONS */
+
+button,
+.btn {
+    display: inline-block;
+    background: #003d20;
+    color: white;
+    padding: 12px 22px;
+    border: none;
+    border-radius: 6px;
+    text-decoration: none;
+    cursor: pointer;
+    font-weight: bold;
+    transition: 0.3s;
+}
+
+button:hover,
+.btn:hover {
+    background: #087a42;
+}
+
+/* FORMS */
+
+input,
+textarea,
+select {
+    width: 100%;
+    padding: 12px;
+    margin: 10px 0;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+}
+
+/* TABLES */
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background: white;
+    color: #222;
+}
+
+th, td {
+    padding: 13px;
+    border: 1px solid #ddd;
+    text-align: center;
+}
+
+th {
+    background: #064b2b;
+    color: white;
+}
+
+/* FOOTER */
+
+footer {
+    background: rgba(0, 50, 25, 0.95);
+    color: white;
+    text-align: center;
+    padding: 20px;
+}
+
+/* MOBILE RESPONSIVENESS */
+
+@media (max-width: 768px) {
+
+    body {
+        background-attachment: scroll;
+    }
+
+    .hero h1 {
+        font-size: 27px;
+    }
+
+    .hero p {
+        font-size: 15px;
+    }
+
+    .cards,
+    .card-container {
+        grid-template-columns: 1fr;
+        padding: 15px;
+    }
+
+    section {
+        padding: 25px 15px;
+    }
+}
+/* FULL WEBSITE BACKGROUND */
+
+html, body {
+    min-height: 100%;
+}
+
+body {
+    background-image: url("/static/background.jpg") !important;
+    background-size: cover !important;
+    background-position: center center !important;
+    background-repeat: no-repeat !important;
+    background-attachment: fixed !important;
+}
+h1 {
+    color: red !important;
+}
+body {
+    background-image: url("/static/background.jpg") !important;
+    background-size: cover !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+    background-attachment: fixed !important;
+    background-color: transparent !important;
+}
+/* Full-page background image */
+
+html, body {
+min-height: 100%;
+margin: 0;
+padding: 0;
+}
+
+body {
+background-image: url("/static/background.jpg");
+background-size: cover;
+background-position: center center;
+background-repeat: no-repeat;
+background-attachment: fixed;
+background-color: #000;
+}
+html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+}
+
+body {
+    background-image: url("/static/background.jpg") !important;
+    background-size: cover !important;
+    background-position: center center !important;
+    background-repeat: no-repeat !important;
+    background-attachment: fixed !important;
+}
+html, body {
+    width: 100%;
+    min-height: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background-image: url("/static/background.jpg") !important;
+    background-size: cover !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+    background-attachment: fixed !important;
+}
+html, body {
+    width: 100%;
+    min-height: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background-image: url("/static/background.jpg") !important;
+    background-size: cover !important;
+    background-position: center center !important;
+    background-repeat: no-repeat !important;
+    background-attachment: fixed !important;
+    min-height: 100vh;
+}

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NCC CONNECT - Benefits</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f7f4;
+            color: #222;
+        }
+
+        header {
+            background: #123d2b;
+            color: white;
+            text-align: center;
+            padding: 25px;
+        }
+
+        nav {
+            background: #205c3c;
+            padding: 15px;
+            text-align: center;
+        }
+
+        nav a {
+            color: white;
+            text-decoration: none;
+            margin: 10px;
+            font-weight: bold;
+        }
+
+        nav a:hover {
+            color: #ffd700;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 1100px;
+            margin: 30px auto;
+        }
+
+        .container h2 {
+            text-align: center;
+            color: #16452f;
+            margin-bottom: 20px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.1);
+        }
+
+        .card h3 {
+            color: #205c3c;
+            margin-bottom: 12px;
+        }
+
+        .card p {
+            line-height: 1.6;
+        }
+
+        .note {
+            background: #e5efe7;
+            padding: 20px;
+            margin-top: 25px;
+            border-left: 5px solid #205c3c;
+            line-height: 1.6;
+        }
+
+        .back {
+            display: block;
+            width: fit-content;
+            margin: 30px auto;
+            background: #205c3c;
+            color: white;
+            padding: 12px 25px;
+            text-decoration: none;
+            border-radius: 5px;
+        }
+
+        footer {
+            background: #123d2b;
+            color: white;
+            text-align: center;
+            padding: 18px;
+            margin-top: 30px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <h1>NCC CONNECT</h1>
+        <p>Benefits of Joining NCC</p>
+    </header>
+
+    <nav>
+        <a href="{{ url_for('index') }}">Home</a>
+        <a href="{{ url_for('benefits') }}">Benefits</a>
+    </nav>
+
+    <div class="container">
+        <h2>Benefits of NCC</h2>
+
+        <div class="cards">
+
+            <div class="card">
+                <h3>Discipline</h3>
+                <p>
+                    NCC helps cadets develop discipline, punctuality,
+                    responsibility and good habits.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Leadership Skills</h3>
+                <p>
+                    Cadets get opportunities to improve leadership,
+                    decision-making and teamwork skills.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Communication Skills</h3>
+                <p>
+                    Group activities, commands and presentations help cadets
+                    build clear speaking, listening and teamwork skills.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Physical Fitness</h3>
+                <p>
+                    Physical training and outdoor activities encourage
+                    fitness, stamina and confidence.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>NCC Certificates</h3>
+                <p>
+                    Eligible cadets may earn NCC A, B or C certificates
+                    according to the applicable training and examination rules.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Government Jobs and Reservation</h3>
+                <p>
+                    Some government recruitment notifications may provide
+                    NCC certificate holders with reservation, preference
+                    or bonus marks. Availability and eligibility vary by
+                    post, state and service, so check the current official
+                    recruitment notification.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Direct SSB Entry</h3>
+                <p>
+                    Eligible NCC 'C' Certificate holders may apply through
+                    the Indian Army's NCC Special Entry Scheme for an SSB
+                    interview without a written entrance exam. Eligibility,
+                    vacancies and selection requirements depend on the
+                    latest official notification; direct entry does not
+                    guarantee selection.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Social Service</h3>
+                <p>
+                    NCC encourages cadets to participate in community
+                    service, awareness programmes and social activities.
+                </p>
+            </div>
+
+            <div class="card">
+                <h3>Career Awareness</h3>
+                <p>
+                    NCC experience can help develop useful qualities for
+                    future studies and careers. Certain opportunities may
+                    depend on current recruitment or admission rules.
+                </p>
+            </div>
+
+        </div>
+
+        <div class="note">
+            <strong>Note:</strong> An NCC certificate does not automatically
+            guarantee a government job or reservation. Any reservation,
+            preference, bonus marks or other concession applies only where
+            stated in the current rules of the relevant recruitment authority.
+        </div>
+
+        <a class="back" href="{{ url_for('index') }}">Back to Home</a>
+    </div>
+
+    <footer>
+        <p>© 2026 NCC CONNECT | All Rights Reserved</p>
+    </footer>
+
+</body>
+</html>

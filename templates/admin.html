@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NCC Connect - Admin Login</title>
+
+    <style>
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: Arial, sans-serif;
+            background: #e8f0eb;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .login-box {
+            background: white;
+            width: min(100%, 430px);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            text-align: center;
+        }
+
+        .setup-box {
+            margin-top: 24px;
+            padding-top: 18px;
+            border-top: 1px solid #d8e1da;
+        }
+
+        .setup-box[hidden] {
+            display: none;
+        }
+
+        .setup-note {
+            color: #536158;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        h2 {
+            color: #174b32;
+        }
+
+        label {
+            display: block;
+            margin: 12px 0 6px;
+            text-align: left;
+            font-weight: bold;
+        }
+
+        input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 12px;
+            border: 1px solid #aaa;
+            border-radius: 6px;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #174b32;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        button:hover {
+            background: #26734d;
+        }
+
+        #message {
+            color: red;
+            margin-top: 15px;
+        }
+
+        .home-link {
+            display: inline-block;
+            margin-top: 12px;
+            color: #174b32;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="login-box">
+
+    <h2>NCC CONNECT</h2>
+    <h3>Admin Login</h3>
+
+    <form id="adminLoginForm">
+        <label for="username">Admin username</label>
+        <input type="text" id="username" name="username"
+               autocomplete="username" required>
+
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password"
+               autocomplete="current-password" required>
+
+        <button type="submit">Login</button>
+        <p id="message" role="alert" aria-live="polite"></p>
+    </form>
+
+    <section class="setup-box" id="adminSetupBox" hidden>
+        <h3>Create the first admin account</h3>
+        <p class="setup-note">
+            One-time setup is available only from this computer and only before
+            an admin account exists.
+        </p>
+        <form id="adminSetupForm">
+            <label for="setupUsername">Admin username</label>
+            <input type="text" id="setupUsername" autocomplete="username"
+                   minlength="3" maxlength="64" required>
+
+            <label for="setupPassword">Password (at least 12 characters)</label>
+            <input type="password" id="setupPassword" autocomplete="new-password"
+                   minlength="12" required>
+
+            <label for="setupConfirmPassword">Confirm password</label>
+            <input type="password" id="setupConfirmPassword"
+                   autocomplete="new-password" minlength="12" required>
+
+            <button type="submit">Create Admin Account</button>
+            <p id="setupMessage" role="alert" aria-live="polite"></p>
+        </form>
+    </section>
+
+    <a class="home-link" href="{{ url_for('index') }}">Back to Home</a>
+</div>
+
+<script>
+const setupBox = document.getElementById("adminSetupBox");
+const setupMessage = document.getElementById("setupMessage");
+
+async function checkAdminSetup() {
+    try {
+        const response = await fetch("/api/admin/setup-status", {
+            credentials: "include"
+        });
+        if (!response.ok) {
+            throw new Error("Unable to check admin setup status");
+        }
+
+        const data = await response.json();
+        setupBox.hidden = !data.setup_required;
+    } catch (error) {
+        setupMessage.textContent = error.message;
+    }
+}
+
+document.getElementById("adminLoginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const form = event.currentTarget;
+    const submitButton = form.querySelector("button");
+    const message = document.getElementById("message");
+    submitButton.disabled = true;
+    message.textContent = "";
+
+    try {
+        const response = await fetch("/api/admin/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({
+                username: document.getElementById("username").value,
+                password: document.getElementById("password").value
+            })
+        });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || data.message || "Invalid login details");
+        }
+
+        window.location.href = "/admin_dashboard.html";
+    } catch (error) {
+        message.textContent = error.message || "Unable to connect to the server";
+    } finally {
+        submitButton.disabled = false;
+    }
+});
+
+document.getElementById("adminSetupForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const form = event.currentTarget;
+    const submitButton = form.querySelector("button");
+    const password = document.getElementById("setupPassword").value;
+    const confirmPassword = document.getElementById("setupConfirmPassword").value;
+    submitButton.disabled = true;
+    setupMessage.textContent = "";
+
+    if (password !== confirmPassword) {
+        setupMessage.textContent = "Passwords do not match";
+        submitButton.disabled = false;
+        return;
+    }
+
+    try {
+        const response = await fetch("/api/admin/setup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({
+                username: document.getElementById("setupUsername").value,
+                password,
+                confirm_password: confirmPassword
+            })
+        });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || "Unable to create admin account");
+        }
+
+        window.location.href = "/admin_dashboard.html";
+    } catch (error) {
+        setupMessage.textContent = error.message || "Unable to connect to the server";
+    } finally {
+        submitButton.disabled = false;
+    }
+});
+
+checkAdminSetup();
+</script>
+
+</body>
+</html>

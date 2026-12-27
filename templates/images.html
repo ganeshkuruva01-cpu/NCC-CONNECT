@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NCC CONNECT - Photo Gallery</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            color: #222;
+            background: #f4f7f4;
+        }
+
+        header {
+            padding: 24px 7%;
+            color: white;
+            background: #123d2b;
+            text-align: center;
+        }
+
+        main {
+            width: 90%;
+            max-width: 1200px;
+            margin: 36px auto;
+        }
+
+        h2 {
+            color: #16452f;
+            text-align: center;
+        }
+
+        .gallery-intro {
+            margin-bottom: 28px;
+            color: #555;
+            text-align: center;
+            line-height: 1.6;
+        }
+
+        .photo-gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 20px;
+        }
+
+        .photo-card {
+            margin: 0;
+            overflow: hidden;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .photo-card img {
+            display: block;
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            object-fit: cover;
+        }
+
+        .photo-open {
+            display: block;
+            width: 100%;
+            padding: 0;
+            border: 0;
+            background: transparent;
+            cursor: zoom-in;
+        }
+
+        .photo-open:focus-visible {
+            outline: 3px solid #ffd700;
+            outline-offset: -3px;
+        }
+
+        .photo-card figcaption {
+            padding: 13px 16px;
+            color: #123d2b;
+            font-weight: bold;
+        }
+
+        .photo-lightbox {
+            width: fit-content;
+            max-width: 92vw;
+            max-height: 92vh;
+            padding: 24px;
+            border: 0;
+            border-radius: 10px;
+            color: white;
+            background: #123d2b;
+        }
+
+        .photo-lightbox::backdrop {
+            background: rgba(0, 0, 0, 0.85);
+        }
+
+        .photo-lightbox img {
+            display: block;
+            max-width: 86vw;
+            max-height: 78vh;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+        }
+
+        .photo-lightbox p {
+            margin: 12px 36px 0;
+            text-align: center;
+        }
+
+        .photo-lightbox-close {
+            position: absolute;
+            top: 6px;
+            right: 10px;
+            padding: 2px 8px;
+            border: 0;
+            color: white;
+            background: transparent;
+            font-size: 28px;
+            cursor: pointer;
+        }
+
+        .gallery-empty {
+            padding: 24px;
+            color: #555;
+            background: white;
+            border-radius: 8px;
+            line-height: 1.6;
+            text-align: center;
+        }
+
+        .home-link {
+            display: block;
+            width: fit-content;
+            margin: 30px auto;
+            padding: 12px 24px;
+            color: white;
+            background: #205c3c;
+            border-radius: 5px;
+            text-decoration: none;
+        }
+
+        footer {
+            padding: 18px;
+            color: white;
+            background: #123d2b;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>NCC CONNECT</h1>
+        <p>Photo Gallery</p>
+    </header>
+
+    <main>
+        <h2>NCC Photos</h2>
+        <p class="gallery-intro">
+            A collection of photos from NCC training, camps and service activities.
+        </p>
+
+        <div class="photo-gallery" id="photoGallery"></div>
+        <p class="gallery-empty" id="galleryEmpty">
+            No photos are configured yet. Add image filenames to the
+            <code>photos</code> array in this page.
+        </p>
+
+        <a class="home-link" href="index.html">Back to Home</a>
+    </main>
+
+    <footer>
+        <p>© 2026 NCC CONNECT | Unity and Discipline</p>
+    </footer>
+
+    <dialog class="photo-lightbox" id="photoLightbox" aria-labelledby="photoLightboxCaption">
+        <button class="photo-lightbox-close" id="photoLightboxClose" type="button" aria-label="Close photo">×</button>
+        <img id="photoLightboxImage" alt="">
+        <p id="photoLightboxCaption"></p>
+    </dialog>
+
+    <script>
+        const photos = [
+            { file: "ncc-photo-1.jpeg", caption: "Cadets in ceremonial uniform" },
+            { file: "ncc-photo-2.jpeg", caption: "Cadets receiving certificates" },
+            { file: "ncc-photo-3.jpeg", caption: "Annual Training Camp" },
+            { file: "ncc-photo-4.jpeg", caption: "Cadets taking part in an outdoor activity" },
+            { file: "ncc-photo-5.jpeg", caption: "Cadets at the Nandi statue" },
+            { file: "ncc-photo-6.jpeg", caption: "NCC cadets taking part in a clean-up activity" },
+            { file: "ncc-photo-7.jpeg", caption: "NCC group parade and salute" },
+            { file: "ncc-photo-8.jpeg", caption: "vijay diwas" }
+        ];
+
+        const gallery = document.getElementById("photoGallery");
+        const emptyMessage = document.getElementById("galleryEmpty");
+        const photoLightbox = document.getElementById("photoLightbox");
+        const photoLightboxImage = document.getElementById("photoLightboxImage");
+        const photoLightboxCaption = document.getElementById("photoLightboxCaption");
+
+        photos.forEach((photo) => {
+            const figure = document.createElement("figure");
+            figure.className = "photo-card";
+
+            const image = document.createElement("img");
+            image.src = `../static/images/${encodeURIComponent(photo.file)}`;
+            image.alt = photo.caption || photo.file;
+            image.loading = "lazy";
+
+            const imageButton = document.createElement("button");
+            imageButton.type = "button";
+            imageButton.className = "photo-open";
+            imageButton.setAttribute("aria-label", `Open photo: ${image.alt}`);
+            imageButton.addEventListener("click", () => {
+                photoLightboxImage.src = image.currentSrc || image.src;
+                photoLightboxImage.alt = image.alt;
+                photoLightboxCaption.textContent = caption.textContent;
+                photoLightbox.showModal();
+            });
+            imageButton.appendChild(image);
+
+            const caption = document.createElement("figcaption");
+            caption.textContent = photo.caption || photo.file;
+            image.addEventListener("error", () => {
+                caption.textContent = `Image not found: ${photo.file}. Check the filename and images folder.`;
+            });
+
+            figure.append(imageButton, caption);
+            gallery.appendChild(figure);
+        });
+
+        if (photos.length > 0) {
+            emptyMessage.hidden = true;
+        }
+
+        document.getElementById("photoLightboxClose").addEventListener("click", () => {
+            photoLightbox.close();
+        });
+
+        photoLightbox.addEventListener("click", (event) => {
+            if (event.target === photoLightbox) {
+                photoLightbox.close();
+            }
+        });
+    </script>
+</body>
+</html>

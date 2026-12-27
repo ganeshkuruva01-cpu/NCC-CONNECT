@@ -1,0 +1,165 @@
+<!DOCTYPE html><html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NCC CONNECT - Opportunities</title><style>
+    * {
+        box-sizing: border-box;
+    }
+
+    body {
+        margin: 0;
+        min-height: 100vh;
+        position: relative;
+        font-family: Arial, sans-serif;
+        background-image:
+            linear-gradient(rgba(240, 246, 241, 0.46), rgba(248, 245, 233, 0.54)),
+            url("{{ url_for('static', filename='ncc_exercise.jpg') }}");
+        background-position: center;
+        background-size: cover;
+        background-repeat: no-repeat;
+        background-attachment: fixed;
+        color: #263326;
+        overflow-x: hidden;
+    }
+
+    header {
+        background: linear-gradient(120deg, #123d27 0%, #14532d 60%, #9c1d27 100%);
+        color: white;
+        text-align: center;
+        padding: 28px 15px;
+        box-shadow: 0 4px 14px rgba(18, 61, 39, 0.18);
+    }
+
+    header h1 {
+        margin: 0 0 8px;
+    }
+
+    .container {
+        max-width: 950px;
+        margin: 30px auto;
+        padding: 0 18px;
+    }
+
+    .notice {
+        background-color: #fff3cd;
+        border-left: 5px solid #d39e00;
+        padding: 15px;
+        border-radius: 5px;
+        line-height: 1.6;
+    }
+
+    .card {
+        background-color: rgba(255, 255, 255, 0.94);
+        margin: 20px 0;
+        padding: 22px;
+        border-radius: 10px;
+        box-shadow: 0 5px 18px rgba(18, 61, 39, 0.12);
+        backdrop-filter: blur(3px);
+    }
+
+    .card h2 {
+        color: #14532d;
+        margin-top: 0;
+    }
+
+    .card p {
+        line-height: 1.6;
+    }
+
+    .back-link {
+        display: inline-block;
+        background-color: #14532d;
+        color: white;
+        text-decoration: none;
+        padding: 11px 18px;
+        border-radius: 5px;
+        margin: 15px 0 30px;
+    }
+
+    .back-link:hover {
+        background-color: #1f713e;
+    }
+
+    footer {
+        background-color: #14532d;
+        color: white;
+        text-align: center;
+        padding: 15px;
+    }
+</style>
+
+</head><body><header>
+    <h1>NCC Opportunities</h1>
+    <p>Information about NCC enrolment and career opportunities</p>
+</header>
+
+<main class="container">
+
+    <div class="notice">
+        <strong>Important:</strong>
+        Enrolment into the National Cadet Corps (NCC) is conducted annually.
+        Available vacancies are determined by the respective battalion's
+        official recruitment notification.
+    </div>
+
+    <section class="card">
+        <h2>1. NCC Cadet Enrolment</h2>
+        <p>
+            Enrolment into the National Cadet Corps (NCC) is conducted annually.
+            The number of vacancies is determined by the respective battalion
+            and is announced through its official recruitment notification.
+        </p>
+        <p>
+            Interested students should contact their institution's NCC officer
+            or the concerned battalion for eligibility and application details.
+        </p>
+    </section>
+
+    <section class="card">
+        <h2>2. NCC Instructor and Training Opportunities</h2>
+        <p>
+            NCC-related training and instructor positions may be announced
+            through official recruitment notifications.
+        </p>
+        <p>
+            Check the official notification for qualifications,
+            selection procedures and application instructions.
+        </p>
+    </section>
+
+    <section class="card">
+        <h2>3. NCC Staff Recruitment</h2>
+        <p>
+            Administrative and other staff positions may be advertised
+            when vacancies arise.
+        </p>
+        <p>
+            Applicants should follow the eligibility conditions and
+            instructions in the relevant official recruitment notice.
+        </p>
+    </section>
+
+    <section class="card">
+        <h2>Where to Check Official Updates</h2>
+        <p>
+            Visit the official National Cadet Corps website and relevant
+            government recruitment websites for verified announcements.
+        </p>
+        <p>
+            Do not rely on unofficial messages or unverified vacancy dates.
+        </p>
+    </section>
+
+    <a class="back-link" href="{{ url_for('index') }}">
+        Back to Home
+    </a>
+
+</main>
+
+<footer>
+    <p>&copy; 2026 NCC CONNECT | Student Mini Project</p>
+</footer>
+
+</body>
+</html>
