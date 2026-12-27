@@ -11,5 +11,7 @@ services:
         value: /tmp/ncc_connect.db
       - key: NCC_CONNECT_SECRET_KEY
         generateValue: true
+      - key: NCC_CONNECT_ADMIN_SETUP_TOKEN
+        generateValue: true
       - key: NCC_CONNECT_HTTPS
         value: "1"

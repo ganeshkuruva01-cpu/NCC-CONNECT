@@ -112,10 +112,13 @@
     <section class="setup-box" id="adminSetupBox" hidden>
         <h3>Create the first admin account</h3>
         <p class="setup-note">
-            One-time setup is available only from this computer and only before
-            an admin account exists.
+            Setup is available only before an admin account exists. On Render,
+            enter the setup key from the service environment settings.
         </p>
         <form id="adminSetupForm">
+            <label for="setupToken">Setup key</label>
+            <input type="password" id="setupToken" autocomplete="off">
+
             <label for="setupUsername">Admin username</label>
             <input type="text" id="setupUsername" autocomplete="username"
                    minlength="3" maxlength="64" required>
@@ -211,6 +214,7 @@ document.getElementById("adminSetupForm").addEventListener("submit", async (even
             headers: { "Content-Type": "application/json" },
             credentials: "include",
             body: JSON.stringify({
+                setup_token: document.getElementById("setupToken").value,
                 username: document.getElementById("setupUsername").value,
                 password,
                 confirm_password: confirmPassword

@@ -185,8 +185,11 @@ def is_local_request():
 
 @app.route("/api/admin/setup-status")
 def admin_setup_status():
-    if not is_local_request():
-        return jsonify({"error": "Admin setup is available only on this computer"}), 403
+    setup_token_configured = bool(
+        os.environ.get("NCC_CONNECT_ADMIN_SETUP_TOKEN")
+    )
+    if not is_local_request() and not setup_token_configured:
+        return jsonify({"setup_required": False})
 
     conn = get_db_connection()
     try:
@@ -198,12 +201,19 @@ def admin_setup_status():
 
 @app.route("/api/admin/setup", methods=["POST"])
 def setup_first_admin():
-    if not is_local_request():
-        return jsonify({"error": "Admin setup is available only on this computer"}), 403
-
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"error": "Invalid setup data"}), 400
+
+    if not is_local_request():
+        configured_token = os.environ.get("NCC_CONNECT_ADMIN_SETUP_TOKEN", "")
+        setup_token = data.get("setup_token", "")
+        if (
+            not configured_token
+            or not isinstance(setup_token, str)
+            or not secrets.compare_digest(configured_token, setup_token)
+        ):
+            return jsonify({"error": "Admin setup is not authorized"}), 403
 
     username = data.get("username", "")
     password = data.get("password", "")

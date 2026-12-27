@@ -30,8 +30,11 @@ excluded from Git. It contains account and registration data.
    The SQLite database is temporary: cadet accounts, registrations,
    announcements, and camps can be lost when the service sleeps, restarts, or
    redeploys. Use paid hosting with persistent storage if this data must last.
-4. In the deployed service Shell, run
-   `python -m flask --app app create-admin` to create the first admin account.
+4. Render Free services do not provide Shell access. To create the first admin,
+   reveal the generated `NCC_CONNECT_ADMIN_SETUP_TOKEN` in the service's
+   Environment settings, open `/login`, and enter that key with the new admin
+   username and a password of at least 12 characters. Keep the key private; it
+   remains available for setup again if the temporary database is reset.
 5. Use the public Render URL; cadet registration is at `/cadet-register`.
 
 The Render service uses SQLite in temporary storage. The local `database.db`
