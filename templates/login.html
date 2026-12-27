@@ -46,6 +46,18 @@ input {
     border-radius: 6px;
 }
 
+.password-visibility {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0;
+}
+
+.password-visibility input {
+    width: auto;
+    margin: 0;
+}
+
 button {
     width: 100%;
     padding: 12px;
@@ -80,6 +92,10 @@ button:hover {
 
         <input type="password" id="password"
                placeholder="Admin Password" required>
+        <label class="password-visibility">
+            <input type="checkbox" id="showPassword">
+            Show password
+        </label>
 
         <button type="submit">Login</button>
     </form>
@@ -116,6 +132,11 @@ async function(event) {
     } catch (error) {
         message.textContent = "Server connection failed";
     }
+});
+
+document.getElementById("showPassword").addEventListener("change", (event) => {
+    document.getElementById("password").type =
+        event.currentTarget.checked ? "text" : "password";
 });
 </script>
 

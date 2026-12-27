@@ -59,6 +59,19 @@
             border-color: #39754b;
         }
 
+        .password-visibility {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+            font-weight: normal;
+        }
+
+        .password-visibility input {
+            width: auto;
+            margin: 0;
+        }
+
         button {
             width: 100%;
             margin-top: 20px;
@@ -123,6 +136,12 @@
             <input id="confirmPassword" name="confirm_password" type="password"
                    autocomplete="new-password" minlength="8" required>
 
+            <label class="password-visibility">
+                <input type="checkbox" class="password-visibility-toggle"
+                       aria-label="Show passwords">
+                Show passwords
+            </label>
+
             <button type="submit">Register</button>
         </form>
         <p id="message" role="alert" aria-live="polite"></p>
@@ -137,7 +156,7 @@
             event.preventDefault();
             const form = event.currentTarget;
             const message = document.getElementById("message");
-            const submitButton = form.querySelector("button");
+            const submitButton = form.querySelector('button[type="submit"]');
             const password = document.getElementById("password").value;
             const confirmPassword = document.getElementById("confirmPassword").value;
 
@@ -175,6 +194,13 @@
                 submitButton.disabled = false;
             }
         });
+
+        document.querySelector(".password-visibility-toggle")
+            .addEventListener("change", (event) => {
+                const type = event.currentTarget.checked ? "text" : "password";
+                document.getElementById("password").type = type;
+                document.getElementById("confirmPassword").type = type;
+            });
     </script>
 </body>
 </html>
