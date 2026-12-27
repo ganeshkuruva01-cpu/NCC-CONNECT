@@ -1,3 +1,4 @@
 Flask>=3.1,<4
 click>=8.1,<9
 gunicorn>=23,<24
+qrcode>=8,<9

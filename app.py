@@ -1,11 +1,16 @@
 import click
+import hashlib
 import ipaddress
+import io
 import os
 import secrets
 import sqlite3
 import re
 from datetime import date as date_type
 from pathlib import Path
+
+import qrcode
+from qrcode.image.svg import SvgPathImage
 
 from flask import (
     Flask, abort, jsonify, redirect, render_template, request, session, url_for
@@ -87,6 +92,17 @@ def cadet_dashboard_page():
     if "cadet_id" not in session:
         return redirect(url_for("cadet_login_page"))
     return render_template("cadet_dashboard.html")
+
+
+@app.route("/attendance/check-in")
+def attendance_checkin_page():
+    token = request.args.get("token", "")
+    if "cadet_id" not in session:
+        return redirect(url_for(
+            "cadet_login_page",
+            next=request.full_path.rstrip("?")
+        ))
+    return render_template("attendance_checkin.html", token=token)
 
 
 @app.route("/admin_dashboard.html")
@@ -484,9 +500,13 @@ def cadet_registrations():
         rows = conn.execute(
             """
             SELECT camps.name, camps.location, camps.start_date,
-                   camps.end_date, camp_registrations.status
+                   camps.end_date, camp_registrations.status,
+                   camp_attendance.checked_in_at
             FROM camp_registrations
             JOIN camps ON camps.id = camp_registrations.camp_id
+            LEFT JOIN camp_attendance
+              ON camp_attendance.camp_id = camp_registrations.camp_id
+             AND camp_attendance.cadet_id = camp_registrations.cadet_id
             WHERE camp_registrations.cadet_id=?
             ORDER BY camps.start_date
             """,
@@ -495,6 +515,113 @@ def cadet_registrations():
     finally:
         conn.close()
     return jsonify({"registrations": [dict(row) for row in rows]})
+
+
+def attendance_token_hash(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def build_attendance_qr(token):
+    checkin_url = url_for(
+        "attendance_checkin_page",
+        _external=True,
+        _scheme="https" if app.config["SESSION_COOKIE_SECURE"] else request.scheme,
+        token=token
+    )
+    qr = qrcode.QRCode(
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=6,
+        border=4
+    )
+    qr.add_data(checkin_url)
+    qr.make(fit=True)
+    image = qr.make_image(image_factory=SvgPathImage)
+    output = io.BytesIO()
+    image.save(output)
+    return checkin_url, output.getvalue().decode("utf-8")
+
+
+@app.route("/api/cadet/attendance/check-in", methods=["GET", "POST"])
+@cadet_required
+def cadet_attendance_checkin():
+    if request.method == "GET":
+        token = request.args.get("token", "")
+    else:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({"error": "Invalid check-in data"}), 400
+        token = data.get("token", "")
+
+    if not isinstance(token, str) or not token or len(token) > 128:
+        return jsonify({"error": "Invalid or closed check-in QR"}), 400
+
+    conn = get_db_connection()
+    try:
+        attendance_session = conn.execute(
+            """
+            SELECT attendance_sessions.id, attendance_sessions.camp_id,
+                   camps.name
+            FROM attendance_sessions
+            JOIN camps ON camps.id = attendance_sessions.camp_id
+            WHERE attendance_sessions.token_hash=?
+              AND attendance_sessions.closed_at IS NULL
+            """,
+            (attendance_token_hash(token),)
+        ).fetchone()
+        if not attendance_session:
+            return jsonify({"error": "This check-in QR is closed or invalid"}), 404
+
+        registration = conn.execute(
+            """
+            SELECT cadets.college_verified
+            FROM camp_registrations
+            JOIN cadets ON cadets.id = camp_registrations.cadet_id
+            WHERE camp_registrations.camp_id=?
+              AND camp_registrations.cadet_id=?
+            """,
+            (attendance_session["camp_id"], session["cadet_id"])
+        ).fetchone()
+        if not registration:
+            return jsonify({
+                "error": "You must be registered for this camp to check in"
+            }), 403
+        if not registration["college_verified"]:
+            return jsonify({
+                "error": "College NCC membership must be verified by an admin"
+            }), 403
+
+        if request.method == "GET":
+            already_checked_in = conn.execute(
+                """
+                SELECT id FROM camp_attendance
+                WHERE camp_id=? AND cadet_id=?
+                """,
+                (attendance_session["camp_id"], session["cadet_id"])
+            ).fetchone() is not None
+            return jsonify({
+                "camp_name": attendance_session["name"],
+                "already_checked_in": already_checked_in
+            })
+
+        try:
+            conn.execute(
+                """
+                INSERT INTO camp_attendance (camp_id, cadet_id, method)
+                VALUES (?, ?, 'qr')
+                """,
+                (attendance_session["camp_id"], session["cadet_id"])
+            )
+            conn.commit()
+        except sqlite3.IntegrityError:
+            conn.rollback()
+            return jsonify({"error": "Attendance is already recorded"}), 409
+
+        return jsonify({
+            "success": True,
+            "message": "Attendance recorded for " + attendance_session["name"]
+        })
+    finally:
+        conn.close()
 
 
 @app.route("/api/cadet/logout", methods=["POST"])
@@ -551,7 +678,7 @@ def get_cadets():
     cursor = conn.cursor()
 
     sql = """
-        SELECT id, name, email, regimental_number, created_at
+        SELECT id, name, email, regimental_number, college_verified, created_at
         FROM cadets
         WHERE name LIKE ?
            OR email LIKE ?
@@ -568,6 +695,35 @@ def get_cadets():
     conn.close()
 
     return jsonify([dict(cadet) for cadet in cadets])
+
+
+@app.route(
+    "/api/admin/cadets/<int:cadet_id>/college-verification",
+    methods=["POST"]
+)
+@admin_required
+def set_cadet_college_verification(cadet_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or type(data.get("verified")) is not bool:
+        return jsonify({"error": "Choose a valid verification status"}), 400
+
+    conn = get_db_connection()
+    try:
+        cursor = conn.execute(
+            "UPDATE cadets SET college_verified=? WHERE id=?",
+            (int(data["verified"]), cadet_id)
+        )
+        if cursor.rowcount == 0:
+            return jsonify({"error": "Cadet not found"}), 404
+        conn.commit()
+    finally:
+        conn.close()
+    message = (
+        "College NCC membership verified"
+        if data["verified"]
+        else "College NCC verification removed"
+    )
+    return jsonify({"success": True, "message": message})
 
 
 # ---------------- ADD CADET ----------------
@@ -802,6 +958,165 @@ def get_admin_camps():
     finally:
         conn.close()
     return jsonify([dict(row) for row in rows])
+
+
+@app.route("/api/admin/camps/<int:camp_id>/attendance", methods=["GET"])
+@admin_required
+def get_camp_attendance(camp_id):
+    conn = get_db_connection()
+    try:
+        camp = conn.execute(
+            "SELECT id FROM camps WHERE id=?",
+            (camp_id,)
+        ).fetchone()
+        if not camp:
+            return jsonify({"error": "Camp not found"}), 404
+
+        session_open = conn.execute(
+            """
+            SELECT id FROM attendance_sessions
+            WHERE camp_id=? AND closed_at IS NULL
+            """,
+            (camp_id,)
+        ).fetchone() is not None
+        rows = conn.execute(
+            """
+            SELECT cadets.id AS cadet_id, cadets.name,
+                   cadets.regimental_number, cadets.college_verified,
+                   camp_attendance.checked_in_at,
+                   camp_attendance.method
+            FROM camp_registrations
+            JOIN cadets ON cadets.id = camp_registrations.cadet_id
+            LEFT JOIN camp_attendance
+              ON camp_attendance.camp_id = camp_registrations.camp_id
+             AND camp_attendance.cadet_id = camp_registrations.cadet_id
+            WHERE camp_registrations.camp_id=?
+            ORDER BY cadets.name COLLATE NOCASE
+            """,
+            (camp_id,)
+        ).fetchall()
+        return jsonify({
+            "session_open": session_open,
+            "cadets": [dict(row) for row in rows]
+        })
+    finally:
+        conn.close()
+
+
+@app.route(
+    "/api/admin/camps/<int:camp_id>/attendance-sessions",
+    methods=["POST"]
+)
+@admin_required
+def open_camp_attendance_session(camp_id):
+    token = secrets.token_urlsafe(32)
+    checkin_url, qr_svg = build_attendance_qr(token)
+    conn = get_db_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        camp = conn.execute(
+            "SELECT id FROM camps WHERE id=?",
+            (camp_id,)
+        ).fetchone()
+        if not camp:
+            conn.rollback()
+            return jsonify({"error": "Camp not found"}), 404
+
+        conn.execute(
+            """
+            UPDATE attendance_sessions
+            SET closed_at=CURRENT_TIMESTAMP
+            WHERE camp_id=? AND closed_at IS NULL
+            """,
+            (camp_id,)
+        )
+        conn.execute(
+            """
+            INSERT INTO attendance_sessions (camp_id, token_hash)
+            VALUES (?, ?)
+            """,
+            (camp_id, attendance_token_hash(token))
+        )
+        conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        app.logger.exception("Unable to open attendance for camp %s", camp_id)
+        return jsonify({"error": "Unable to open camp check-in"}), 500
+    finally:
+        conn.close()
+    return jsonify({"success": True, "checkin_url": checkin_url, "qr_svg": qr_svg})
+
+
+@app.route(
+    "/api/admin/camps/<int:camp_id>/attendance-sessions/close",
+    methods=["POST"]
+)
+@admin_required
+def close_camp_attendance_session(camp_id):
+    conn = get_db_connection()
+    try:
+        camp = conn.execute(
+            "SELECT id FROM camps WHERE id=?",
+            (camp_id,)
+        ).fetchone()
+        if not camp:
+            return jsonify({"error": "Camp not found"}), 404
+        conn.execute(
+            """
+            UPDATE attendance_sessions
+            SET closed_at=CURRENT_TIMESTAMP
+            WHERE camp_id=? AND closed_at IS NULL
+            """,
+            (camp_id,)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"success": True, "message": "Camp check-in closed"})
+
+
+@app.route(
+    "/api/admin/camps/<int:camp_id>/attendance/<int:cadet_id>",
+    methods=["POST"]
+)
+@admin_required
+def mark_cadet_attendance(camp_id, cadet_id):
+    conn = get_db_connection()
+    try:
+        registration = conn.execute(
+            """
+            SELECT cadets.college_verified
+            FROM camp_registrations
+            JOIN cadets ON cadets.id = camp_registrations.cadet_id
+            WHERE camp_registrations.camp_id=?
+              AND camp_registrations.cadet_id=?
+            """,
+            (camp_id, cadet_id)
+        ).fetchone()
+        if not registration:
+            return jsonify({
+                "error": "Cadet is not registered for this camp"
+            }), 404
+        if not registration["college_verified"]:
+            return jsonify({
+                "error": "College NCC membership must be verified by an admin"
+            }), 403
+
+        try:
+            conn.execute(
+                """
+                INSERT INTO camp_attendance (camp_id, cadet_id, method)
+                VALUES (?, ?, 'manual')
+                """,
+                (camp_id, cadet_id)
+            )
+            conn.commit()
+        except sqlite3.IntegrityError:
+            conn.rollback()
+            return jsonify({"error": "Attendance is already recorded"}), 409
+    finally:
+        conn.close()
+    return jsonify({"success": True, "message": "Attendance marked manually"})
 
 
 @app.route("/api/admin/camps", methods=["POST"])

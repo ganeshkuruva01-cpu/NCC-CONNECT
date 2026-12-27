@@ -235,12 +235,13 @@ footer {
                         <th>Location</th>
                         <th>Date</th>
                         <th>Status</th>
+                        <th>Attendance</th>
                     </tr>
                 </thead>
 
                 <tbody id="registrationList">
                     <tr>
-                        <td colspan="4">Loading registrations...</td>
+                        <td colspan="5">Loading registrations...</td>
                     </tr>
                 </tbody>
             </table>
@@ -435,7 +436,7 @@ async function loadRegistrations() {
 
         if (data.registrations.length === 0) {
             table.innerHTML =
-                "<tr><td colspan='4'>No registrations yet</td></tr>";
+                "<tr><td colspan='5'>No registrations yet</td></tr>";
             return;
         }
 
@@ -447,7 +448,10 @@ async function loadRegistrations() {
                 item.name,
                 item.location,
                 item.start_date + " to " + item.end_date,
-                item.status
+                item.status,
+                item.checked_in_at
+                    ? "Present at " + item.checked_in_at
+                    : "Not checked in"
             ].forEach(value => {
 
                 const cell = document.createElement("td");
@@ -461,7 +465,7 @@ async function loadRegistrations() {
 
     } catch (error) {
         table.innerHTML =
-            "<tr><td colspan='4'>Unable to load registrations</td></tr>";
+            "<tr><td colspan='5'>Unable to load registrations</td></tr>";
     }
 }
 

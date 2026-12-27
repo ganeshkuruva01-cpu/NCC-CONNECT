@@ -76,6 +76,34 @@ th {
     min-width: 90px;
     margin-right: 8px;
 }
+.attendance-panel {
+    margin-top: 16px;
+    padding: 14px;
+    border: 1px solid #c6d1dc;
+    border-radius: 8px;
+    background: #f7f9fb;
+}
+.attendance-panel img {
+    display: block;
+    width: 220px;
+    max-width: 100%;
+    margin: 12px 0;
+    background: white;
+}
+.attendance-roster {
+    margin-top: 12px;
+}
+.attendance-roster-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid #d5dde5;
+}
+.attendance-roster-item button {
+    flex-shrink: 0;
+}
 @media (max-width: 600px) {
     body {
         padding: 12px;
@@ -126,6 +154,7 @@ th {
 
 <div class="card">
 <h2>Search Cadets</h2>
+<p>Verify college NCC membership against your official college records before allowing a cadet to check in.</p>
 <input id="search" placeholder="Search name, email or regimental number"
 oninput="loadCadets()">
 
@@ -138,6 +167,7 @@ oninput="loadCadets()">
 <th>Name</th>
 <th>Email</th>
 <th>Regimental No</th>
+<th>College NCC membership</th>
 <th>Actions</th>
 </tr>
 </thead>
@@ -223,7 +253,7 @@ async function loadCadets() {
         if (data.length === 0) {
             const row = document.createElement("tr");
             const cell = document.createElement("td");
-            cell.colSpan = 5;
+            cell.colSpan = 6;
             cell.textContent = search ? "No cadets match this search." : "No cadets registered yet.";
             row.appendChild(cell);
             table.appendChild(row);
@@ -237,7 +267,8 @@ async function loadCadets() {
                 cadet.id,
                 cadet.name,
                 cadet.email,
-                cadet.regimental_number || ""
+                cadet.regimental_number || "",
+                cadet.college_verified ? "Verified" : "Not verified"
             ];
 
             values.forEach(value => {
@@ -247,6 +278,13 @@ async function loadCadets() {
             });
 
             const actions = document.createElement("td");
+
+            const verifyBtn = document.createElement("button");
+            verifyBtn.textContent = cadet.college_verified
+                ? "Remove verification"
+                : "Verify college cadet";
+            verifyBtn.className = cadet.college_verified ? "delete" : "edit";
+            verifyBtn.onclick = () => verifyCadet(cadet);
 
             const editBtn = document.createElement("button");
             editBtn.textContent = "Edit";
@@ -258,6 +296,7 @@ async function loadCadets() {
             deleteBtn.className = "delete";
             deleteBtn.onclick = () => deleteCadet(cadet.id);
 
+            actions.appendChild(verifyBtn);
             actions.appendChild(editBtn);
             actions.appendChild(deleteBtn);
             row.appendChild(actions);
@@ -270,10 +309,31 @@ async function loadCadets() {
         table.innerHTML = "";
         const row = document.createElement("tr");
         const cell = document.createElement("td");
-        cell.colSpan = 5;
+        cell.colSpan = 6;
         cell.textContent = "Could not load cadets: " + e.message;
         row.appendChild(cell);
         table.appendChild(row);
+    }
+}
+
+async function verifyCadet(cadet) {
+    const verified = !cadet.college_verified;
+    const promptText = verified
+        ? "Confirm this cadet's college NCC membership against official records?"
+        : "Remove this cadet's college NCC verification?";
+    if (!confirm(promptText)) return;
+
+    try {
+        await api(
+            "/api/admin/cadets/" + cadet.id + "/college-verification",
+            {
+                method: "POST",
+                body: JSON.stringify({verified})
+            }
+        );
+        await loadCadets();
+    } catch (e) {
+        alert(e.message);
     }
 }
 
@@ -397,6 +457,7 @@ async function loadAnnouncements() {
             const title = document.createElement("h4");
             const content = document.createElement("p");
             const actions = document.createElement("div");
+            const attendance = document.createElement("div");
             const editButton = document.createElement("button");
             const deleteButton = document.createElement("button");
 
@@ -512,13 +573,149 @@ async function loadCamps() {
             deleteButton.textContent = "Delete";
             deleteButton.className = "delete";
             deleteButton.onclick = () => deleteCamp(camp.id);
+            attendance.className = "attendance-panel";
             actions.append(editButton, deleteButton);
-            item.append(title, details, description, actions);
+            item.append(title, details, description, actions, attendance);
             item.className = "managed-item";
             container.appendChild(item);
+            loadCampAttendance(camp.id, attendance);
         });
     } catch (e) {
         container.textContent = "Could not load camps: " + e.message;
+    }
+}
+
+async function loadCampAttendance(campId, panel) {
+    panel.replaceChildren();
+
+    const heading = document.createElement("h4");
+    heading.textContent = "Camp attendance";
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    const controls = document.createElement("div");
+    const openButton = document.createElement("button");
+    const closeButton = document.createElement("button");
+    const qrContainer = document.createElement("div");
+    const roster = document.createElement("div");
+    roster.className = "attendance-roster";
+
+    openButton.textContent = "Open check-in / Refresh QR";
+    openButton.onclick = async () => {
+        if (
+            panel.dataset.sessionOpen === "true" &&
+            !confirm("Refreshing this QR will invalidate the previous QR. Continue?")
+        ) {
+            return;
+        }
+
+        openButton.disabled = true;
+        try {
+            const result = await api(
+                "/api/admin/camps/" + campId + "/attendance-sessions",
+                {method: "POST"}
+            );
+            panel._qrSvg = result.qr_svg;
+            panel._checkinUrl = result.checkin_url;
+            await loadCampAttendance(campId, panel);
+        } catch (e) {
+            status.textContent = "Could not open check-in: " + e.message;
+            openButton.disabled = false;
+        }
+    };
+
+    closeButton.textContent = "Close check-in";
+    closeButton.className = "delete";
+    closeButton.onclick = async () => {
+        closeButton.disabled = true;
+        try {
+            await api(
+                "/api/admin/camps/" + campId + "/attendance-sessions/close",
+                {method: "POST"}
+            );
+            panel._qrSvg = "";
+            panel._checkinUrl = "";
+            await loadCampAttendance(campId, panel);
+        } catch (e) {
+            status.textContent = "Could not close check-in: " + e.message;
+            closeButton.disabled = false;
+        }
+    };
+
+    controls.append(openButton);
+    panel.append(heading, status, controls, qrContainer, roster);
+
+    try {
+        const data = await api("/api/admin/camps/" + campId + "/attendance");
+        panel.dataset.sessionOpen = String(data.session_open);
+        status.textContent = data.session_open
+            ? "Check-in is open until an admin closes it."
+            : "Check-in is closed.";
+        if (data.session_open) {
+            controls.append(closeButton);
+            if (panel._qrSvg && panel._checkinUrl) {
+                const image = document.createElement("img");
+                image.alt = "Camp attendance QR code";
+                image.src =
+                    "data:image/svg+xml;charset=utf-8," +
+                    encodeURIComponent(panel._qrSvg);
+                const link = document.createElement("a");
+                link.href = panel._checkinUrl;
+                link.textContent = "Open check-in link";
+                link.target = "_blank";
+                link.rel = "noopener";
+                qrContainer.append(image, link);
+            } else {
+                status.textContent +=
+                    " Refresh the QR to display a new one on this page.";
+            }
+        }
+
+        if (data.cadets.length === 0) {
+            roster.textContent = "No cadets are registered for this camp.";
+            return;
+        }
+
+        data.cadets.forEach(cadet => {
+            const row = document.createElement("div");
+            row.className = "attendance-roster-item";
+            const label = document.createElement("span");
+            label.textContent = cadet.name +
+                (cadet.regimental_number
+                    ? " (" + cadet.regimental_number + ")"
+                    : "") +
+                (cadet.college_verified
+                    ? ""
+                    : " — College membership not verified") +
+                (cadet.checked_in_at
+                    ? " — Present at " + cadet.checked_in_at
+                    : " — Not checked in");
+            row.appendChild(label);
+
+            if (!cadet.checked_in_at && cadet.college_verified) {
+                const markButton = document.createElement("button");
+                markButton.textContent = "Mark present";
+                markButton.onclick = async () => {
+                    markButton.disabled = true;
+                    try {
+                        await api(
+                            "/api/admin/camps/" + campId +
+                                "/attendance/" + cadet.cadet_id,
+                            {method: "POST"}
+                        );
+                        await loadCampAttendance(campId, panel);
+                    } catch (e) {
+                        status.textContent =
+                            "Could not mark attendance: " + e.message;
+                        markButton.disabled = false;
+                    }
+                };
+                row.appendChild(markButton);
+            }
+
+            roster.appendChild(row);
+        });
+    } catch (e) {
+        status.textContent = "Could not load attendance: " + e.message;
     }
 }
 

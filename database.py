@@ -36,6 +36,7 @@ def initialize_database():
                     email TEXT NOT NULL COLLATE NOCASE UNIQUE,
                     password_hash TEXT NOT NULL,
                     regimental_number TEXT,
+                    college_verified INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
 
@@ -66,6 +67,30 @@ def initialize_database():
                     FOREIGN KEY(cadet_id) REFERENCES cadets(id) ON DELETE CASCADE,
                     FOREIGN KEY(camp_id) REFERENCES camps(id) ON DELETE CASCADE
                 );
+
+                CREATE TABLE IF NOT EXISTS attendance_sessions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    camp_id INTEGER NOT NULL,
+                    token_hash TEXT NOT NULL UNIQUE,
+                    opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    closed_at TEXT,
+                    FOREIGN KEY(camp_id) REFERENCES camps(id) ON DELETE CASCADE
+                );
+
+                CREATE UNIQUE INDEX IF NOT EXISTS one_open_attendance_session_per_camp
+                    ON attendance_sessions(camp_id)
+                    WHERE closed_at IS NULL;
+
+                CREATE TABLE IF NOT EXISTS camp_attendance (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    camp_id INTEGER NOT NULL,
+                    cadet_id INTEGER NOT NULL,
+                    checked_in_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    method TEXT NOT NULL CHECK(method IN ('qr', 'manual')),
+                    UNIQUE(camp_id, cadet_id),
+                    FOREIGN KEY(camp_id) REFERENCES camps(id) ON DELETE CASCADE,
+                    FOREIGN KEY(cadet_id) REFERENCES cadets(id) ON DELETE CASCADE
+                );
             """)
             camp_columns = {
                 row[1]
@@ -75,6 +100,15 @@ def initialize_database():
                 connection.execute("ALTER TABLE camps ADD COLUMN start_date TEXT")
             if "end_date" not in camp_columns:
                 connection.execute("ALTER TABLE camps ADD COLUMN end_date TEXT")
+            cadet_columns = {
+                row[1]
+                for row in connection.execute("PRAGMA table_info(cadets)")
+            }
+            if "college_verified" not in cadet_columns:
+                connection.execute(
+                    "ALTER TABLE cadets ADD COLUMN college_verified "
+                    "INTEGER NOT NULL DEFAULT 0"
+                )
             connection.execute("""
                 UPDATE camps
                 SET start_date = COALESCE(start_date, date),
