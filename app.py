@@ -6,16 +6,26 @@ import os
 import secrets
 import sqlite3
 import re
-from datetime import date as date_type
+import smtplib
+import ssl
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+from datetime import date as date_type, datetime, timedelta, timezone
+from email.message import EmailMessage
 from pathlib import Path
 
 import qrcode
 from qrcode.image.svg import SvgPathImage
 
 from flask import (
-    Flask, abort, jsonify, redirect, render_template, request, session, url_for
+    Flask, abort, has_request_context, jsonify, redirect, render_template,
+    render_template_string, request, session, url_for
 )
 from database import get_db_connection
+from itsdangerous import BadSignature, URLSafeSerializer
 from werkzeug.security import check_password_hash, generate_password_hash
 from functools import wraps
 
@@ -29,6 +39,126 @@ app.config["SESSION_COOKIE_SECURE"] = os.environ.get("NCC_CONNECT_HTTPS") == "1"
 SERVER_HOST = os.environ.get("NCC_CONNECT_HOST", "0.0.0.0")
 SERVER_PORT = int(os.environ.get("NCC_CONNECT_PORT", "5000"))
 TEMPLATE_FOLDER = Path(__file__).resolve().parent / "templates"
+
+
+def send_email(recipient, subject, body):
+    host = os.environ.get("NCC_CONNECT_SMTP_HOST", "").strip()
+    sender = os.environ.get("NCC_CONNECT_EMAIL_FROM", "").strip()
+    username = os.environ.get("NCC_CONNECT_SMTP_USERNAME", "").strip()
+    password = os.environ.get("NCC_CONNECT_SMTP_PASSWORD", "")
+    try:
+        port = int(os.environ.get("NCC_CONNECT_SMTP_PORT", "587"))
+    except ValueError as error:
+        raise RuntimeError("NCC_CONNECT_SMTP_PORT must be a valid port number") from error
+
+    if not host or not sender or not 1 <= port <= 65535:
+        raise RuntimeError("Email delivery is not configured")
+    if bool(username) != bool(password):
+        raise RuntimeError(
+            "Configure both NCC_CONNECT_SMTP_USERNAME and "
+            "NCC_CONNECT_SMTP_PASSWORD, or neither"
+        )
+
+    message = EmailMessage()
+    message["Subject"] = " ".join(subject.splitlines())
+    message["From"] = sender
+    message["To"] = recipient
+    message.set_content(body)
+
+    with smtplib.SMTP(host, port, timeout=15) as smtp:
+        smtp.ehlo()
+        smtp.starttls(context=ssl.create_default_context())
+        smtp.ehlo()
+        if username:
+            smtp.login(username, password)
+        smtp.send_message(message)
+
+
+def build_public_url(endpoint, **values):
+    public_url = os.environ.get("NCC_CONNECT_PUBLIC_URL", "").rstrip("/")
+    if public_url:
+        path = app.url_map.bind("").build(endpoint, values)
+        return f"{public_url}{path}"
+    if has_request_context():
+        return url_for(endpoint, _external=True, **values)
+    raise RuntimeError(
+        "Set NCC_CONNECT_PUBLIC_URL to build links for scheduled emails"
+    )
+
+
+def notify_confirmed_subscribers(subject, body):
+    conn = get_db_connection()
+    try:
+        subscribers = conn.execute(
+            """
+            SELECT id, email
+            FROM email_subscriptions
+            WHERE is_confirmed=1
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+
+    failures = 0
+    unsubscribe_serializer = URLSafeSerializer(
+        app.secret_key,
+        salt="ncc-email-unsubscribe"
+    )
+    for subscriber in subscribers:
+        unsubscribe_token = unsubscribe_serializer.dumps(subscriber["email"])
+        unsubscribe_url = build_public_url(
+            "unsubscribe_email",
+            token=unsubscribe_token
+        )
+        try:
+            send_email(
+                subscriber["email"],
+                subject,
+                f"{body}\n\nUnsubscribe from NCC Connect email: {unsubscribe_url}"
+            )
+        except (OSError, RuntimeError, smtplib.SMTPException):
+            failures += 1
+            app.logger.exception(
+                "Could not send an NCC Connect email to a subscriber"
+            )
+    return failures
+
+
+def allow_subscription_request():
+    requester = request.remote_addr or "unknown"
+    requester_hash = hashlib.sha256(
+        f"{app.secret_key}:{requester}".encode("utf-8")
+    ).hexdigest()
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    now = datetime.now(timezone.utc).isoformat()
+    conn = get_db_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "DELETE FROM email_subscription_attempts WHERE requested_at < ?",
+            ((datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),)
+        )
+        count = conn.execute(
+            """
+            SELECT COUNT(*) FROM email_subscription_attempts
+            WHERE requester_hash=? AND requested_at >= ?
+            """,
+            (requester_hash, cutoff)
+        ).fetchone()[0]
+        if count >= 5:
+            conn.rollback()
+            return False
+        conn.execute(
+            """
+            INSERT INTO email_subscription_attempts (requester_hash, requested_at)
+            VALUES (?, ?)
+            """,
+            (requester_hash, now)
+        )
+        conn.commit()
+        return True
+    finally:
+        conn.close()
 
 
 # ---------------- FRONTEND ----------------
@@ -189,6 +319,131 @@ def create_admin():
     click.echo("Admin account created.")
 
 
+@app.cli.command("reset-admin-password")
+def reset_admin_password():
+    username = click.prompt("Admin username").strip()
+    password = click.prompt(
+        "New admin password",
+        hide_input=True,
+        confirmation_prompt=True
+    )
+
+    if not username or not 12 <= len(password) <= 256:
+        raise click.ClickException(
+            "Username is required and the password must have 12-256 characters."
+        )
+
+    conn = get_db_connection()
+    try:
+        cursor = conn.execute(
+            "UPDATE admins SET password_hash=? WHERE username=?",
+            (generate_password_hash(password), username)
+        )
+        if cursor.rowcount == 0:
+            raise click.ClickException("That admin username does not exist.")
+        conn.commit()
+    finally:
+        conn.close()
+
+    click.echo("Admin password updated.")
+
+
+@app.cli.command("send-camp-reminders")
+def send_camp_reminders():
+    today = date_type.today()
+    reminder_dates = (
+        (7, (today + timedelta(days=7)).isoformat()),
+        (1, (today + timedelta(days=1)).isoformat()),
+    )
+    unsubscribe_serializer = URLSafeSerializer(
+        app.secret_key,
+        salt="ncc-email-unsubscribe"
+    )
+    sent_count = 0
+    failures = 0
+    conn = get_db_connection()
+    try:
+        subscribers = conn.execute(
+            """
+            SELECT id, email
+            FROM email_subscriptions
+            WHERE is_confirmed=1
+            """
+        ).fetchall()
+        if not subscribers:
+            click.echo("No confirmed email subscribers.")
+            return
+
+        for days_before, camp_date in reminder_dates:
+            camps = conn.execute(
+                """
+                SELECT id, name, location, start_date, end_date, description
+                FROM camps
+                WHERE COALESCE(start_date, date)=?
+                  AND COALESCE(end_date, date)>=?
+                """,
+                (camp_date, today.isoformat())
+            ).fetchall()
+            for camp in camps:
+                for subscriber in subscribers:
+                    delivered = conn.execute(
+                        """
+                        SELECT 1 FROM camp_reminder_deliveries
+                        WHERE camp_id=? AND subscription_id=? AND days_before=?
+                        """,
+                        (camp["id"], subscriber["id"], days_before)
+                    ).fetchone()
+                    if delivered:
+                        continue
+
+                    try:
+                        unsubscribe_token = unsubscribe_serializer.dumps(
+                            subscriber["email"]
+                        )
+                        unsubscribe_url = build_public_url(
+                            "unsubscribe_email",
+                            token=unsubscribe_token
+                        )
+                        body = (
+                            f"Reminder: {camp['name']} starts in {days_before} day(s).\n"
+                            f"Location: {camp['location']}\n"
+                            f"Dates: {camp['start_date']} to {camp['end_date']}\n\n"
+                            f"{camp['description'] or ''}\n\n"
+                            "Unsubscribe from NCC Connect email: "
+                            f"{unsubscribe_url}"
+                        )
+                        send_email(
+                            subscriber["email"],
+                            f"NCC Connect camp reminder: {camp['name']}",
+                            body
+                        )
+                    except (OSError, RuntimeError, smtplib.SMTPException):
+                        failures += 1
+                        app.logger.exception(
+                            "Could not send a scheduled camp reminder"
+                        )
+                        continue
+
+                    conn.execute(
+                        """
+                        INSERT INTO camp_reminder_deliveries
+                            (camp_id, subscription_id, days_before)
+                        VALUES (?, ?, ?)
+                        """,
+                        (camp["id"], subscriber["id"], days_before)
+                    )
+                    conn.commit()
+                    sent_count += 1
+    finally:
+        conn.close()
+
+    click.echo(f"Sent {sent_count} camp reminder(s).")
+    if failures:
+        raise click.ClickException(
+            f"{failures} reminder email(s) failed; check the server logs."
+        )
+
+
 def is_local_request():
     remote_addr = request.remote_addr
     if not remote_addr:
@@ -260,12 +515,13 @@ def setup_first_admin():
             return jsonify({"error": "An admin account has already been created"}), 409
 
         cursor = conn.execute(
-            "INSERT INTO admins (username, password_hash) VALUES (?, ?)",
+            "INSERT INTO admins (username, password_hash) VALUES (?, ?) RETURNING id",
             (username, generate_password_hash(password))
         )
+        admin_id = cursor.fetchone()["id"]
         conn.commit()
         session.clear()
-        session["admin_id"] = cursor.lastrowid
+        session["admin_id"] = admin_id
         session["admin_username"] = username
         return jsonify({"success": True, "message": "Admin account created"})
     except sqlite3.IntegrityError:
@@ -317,6 +573,51 @@ def admin_login():
     }), 401
 
 
+@app.route("/api/admin/password", methods=["PUT"])
+@admin_required
+def change_admin_password():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid password change request"}), 400
+
+    current_password = data.get("current_password", "")
+    new_password = data.get("new_password", "")
+    confirm_password = data.get("confirm_password", "")
+    if not all(
+        isinstance(value, str)
+        for value in (current_password, new_password, confirm_password)
+    ):
+        return jsonify({"error": "Enter valid password values"}), 400
+    if len(new_password) < 12:
+        return jsonify({"error": "New password must have at least 12 characters"}), 400
+    if len(new_password) > 256:
+        return jsonify({"error": "New password is too long"}), 400
+    if new_password != confirm_password:
+        return jsonify({"error": "New passwords do not match"}), 400
+    if new_password == current_password:
+        return jsonify({"error": "Choose a password different from the current one"}), 400
+
+    conn = get_db_connection()
+    try:
+        admin = conn.execute(
+            "SELECT password_hash FROM admins WHERE id=?",
+            (session["admin_id"],)
+        ).fetchone()
+        if not admin or not check_password_hash(
+            admin["password_hash"], current_password
+        ):
+            return jsonify({"error": "Current password is incorrect"}), 403
+
+        conn.execute(
+            "UPDATE admins SET password_hash=? WHERE id=?",
+            (generate_password_hash(new_password), session["admin_id"])
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"message": "Admin password updated successfully"})
+
+
 @app.route("/api/cadet/register", methods=["POST"])
 def register_cadet():
     data = request.get_json(silent=True)
@@ -358,6 +659,7 @@ def register_cadet():
             """
             INSERT INTO cadets (name, email, password_hash, regimental_number)
             VALUES (?, ?, ?, ?)
+            RETURNING id
             """,
             (
                 name,
@@ -366,9 +668,10 @@ def register_cadet():
                 regimental_number or None
             )
         )
+        cadet_id = cursor.fetchone()["id"]
         conn.commit()
         session.clear()
-        session["cadet_id"] = cursor.lastrowid
+        session["cadet_id"] = cadet_id
         session["cadet_name"] = name
         return jsonify({"success": True, "message": "Registration successful"})
     except sqlite3.IntegrityError:
@@ -415,7 +718,11 @@ def cadet_profile():
     conn = get_db_connection()
     try:
         cadet = conn.execute(
-            "SELECT id, name, email, regimental_number FROM cadets WHERE id=?",
+            """
+            SELECT id, name, email, regimental_number, phone,
+                   college_course, academic_year, college_verified
+            FROM cadets WHERE id=?
+            """,
             (session["cadet_id"],)
         ).fetchone()
     finally:
@@ -427,16 +734,384 @@ def cadet_profile():
     return jsonify({"cadet": dict(cadet)})
 
 
+@app.route("/api/cadet/profile", methods=["PUT"])
+@cadet_required
+def update_cadet_profile():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid profile data"}), 400
+
+    phone = data.get("phone", "")
+    college_course = data.get("college_course", "")
+    academic_year = data.get("academic_year", "")
+    if not all(
+        isinstance(value, str)
+        for value in (phone, college_course, academic_year)
+    ):
+        return jsonify({"error": "Profile fields must be text"}), 400
+
+    phone = phone.strip()
+    college_course = college_course.strip()
+    academic_year = academic_year.strip()
+    if len(phone) > 30 or len(college_course) > 100 or len(academic_year) > 30:
+        return jsonify({"error": "One or more profile fields are too long"}), 400
+
+    conn = get_db_connection()
+    try:
+        cursor = conn.execute(
+            """
+            UPDATE cadets
+            SET phone=?, college_course=?, academic_year=?
+            WHERE id=?
+            """,
+            (phone, college_course, academic_year, session["cadet_id"])
+        )
+        if cursor.rowcount == 0:
+            session.clear()
+            return jsonify({"error": "Cadet account not found"}), 404
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"success": True, "message": "Profile updated"})
+
+
+@app.route("/api/cadet/parades")
+@cadet_required
+def cadet_parades():
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT parades.id, parades.name, parades.location,
+                   parades.parade_date, parades.notes,
+                   parade_attendance.status AS attendance_status
+            FROM parades
+            LEFT JOIN parade_attendance
+              ON parade_attendance.parade_id = parades.id
+             AND parade_attendance.cadet_id = ?
+            ORDER BY parades.parade_date DESC, parades.id DESC
+            """,
+            (session["cadet_id"],)
+        ).fetchall()
+    finally:
+        conn.close()
+    return jsonify({"parades": [dict(row) for row in rows]})
+
+
+@app.route("/api/cadet/certificates")
+@cadet_required
+def cadet_certificates():
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT levels.level,
+                   COALESCE(cadet_certificates.status, 'Not started') AS status,
+                   cadet_certificates.exam_date,
+                   cadet_certificates.updated_at
+            FROM (
+                SELECT 'A' AS level
+                UNION ALL SELECT 'B'
+                UNION ALL SELECT 'C'
+            ) AS levels
+            LEFT JOIN cadet_certificates
+              ON cadet_certificates.level = levels.level
+             AND cadet_certificates.cadet_id = ?
+            ORDER BY levels.level
+            """,
+            (session["cadet_id"],)
+        ).fetchall()
+    finally:
+        conn.close()
+    return jsonify({"certificates": [dict(row) for row in rows]})
+
+
 @app.route("/api/cadet/announcements")
+@cadet_required
 def cadet_announcements():
     conn = get_db_connection()
     try:
         rows = conn.execute(
-            "SELECT id, title, content, created_at FROM announcements ORDER BY id DESC"
+            """
+            SELECT announcements.id, announcements.title, announcements.content,
+                   announcements.created_at,
+                   CASE
+                       WHEN notification.announcement_id IS NULL
+                         OR notification.read_at IS NOT NULL THEN 1
+                       ELSE 0
+                   END AS is_read
+            FROM announcements
+            LEFT JOIN cadet_announcement_notifications AS notification
+              ON notification.announcement_id = announcements.id
+             AND notification.cadet_id = ?
+            ORDER BY announcements.id DESC
+            """,
+            (session["cadet_id"],)
+        ).fetchall()
+        announcement_rows = [dict(row) for row in rows]
+        replies = conn.execute(
+            """
+            SELECT id, announcement_id, content, created_at
+            FROM announcement_replies
+            WHERE cadet_id=?
+            ORDER BY created_at, id
+            """,
+            (session["cadet_id"],)
+        ).fetchall()
+    finally:
+        conn.close()
+
+    replies_by_announcement = {
+        row["id"]: [] for row in announcement_rows
+    }
+    for reply in replies:
+        replies_by_announcement[reply["announcement_id"]].append({
+            "id": reply["id"],
+            "content": reply["content"],
+            "created_at": reply["created_at"],
+        })
+    for announcement in announcement_rows:
+        announcement["my_replies"] = replies_by_announcement[announcement["id"]]
+    return jsonify({"announcements": announcement_rows})
+
+
+@app.route(
+    "/api/cadet/announcements/<int:announcement_id>/read",
+    methods=["PUT"]
+)
+@cadet_required
+def mark_cadet_announcement_read(announcement_id):
+    conn = get_db_connection()
+    try:
+        cursor = conn.execute(
+            """
+            UPDATE cadet_announcement_notifications
+            SET read_at=COALESCE(read_at, CURRENT_TIMESTAMP)
+            WHERE cadet_id=? AND announcement_id=?
+            """,
+            (session["cadet_id"], announcement_id)
+        )
+        if cursor.rowcount == 0:
+            return jsonify({"error": "Announcement notification not found"}), 404
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"message": "Announcement marked as read"})
+
+
+@app.route(
+    "/api/cadet/announcements/<int:announcement_id>/replies",
+    methods=["POST"]
+)
+@cadet_required
+def add_cadet_announcement_reply(announcement_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Enter a reply"}), 400
+
+    content = data.get("content", "")
+    content = content.strip() if isinstance(content, str) else ""
+    if not content:
+        return jsonify({"error": "Enter a reply"}), 400
+    if len(content) > 2000:
+        return jsonify({"error": "Reply must be 2000 characters or fewer"}), 400
+
+    conn = get_db_connection()
+    try:
+        announcement = conn.execute(
+            "SELECT 1 FROM announcements WHERE id=?",
+            (announcement_id,)
+        ).fetchone()
+        if not announcement:
+            return jsonify({"error": "Announcement not found"}), 404
+
+        conn.execute(
+            """
+            INSERT INTO announcement_replies
+                (announcement_id, cadet_id, content)
+            VALUES (?, ?, ?)
+            """,
+            (announcement_id, session["cadet_id"], content)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"message": "Reply sent to the NCC admin"})
+
+
+@app.route("/api/public/announcements")
+def public_announcements():
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, title, content, created_at
+            FROM announcements
+            ORDER BY id DESC
+            LIMIT 5
+            """
         ).fetchall()
     finally:
         conn.close()
     return jsonify({"announcements": [dict(row) for row in rows]})
+
+
+@app.route("/api/public/email-subscriptions", methods=["POST"])
+def subscribe_to_email_updates():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Enter a valid email address"}), 400
+
+    email = data.get("email", "")
+    email = email.strip().lower() if isinstance(email, str) else ""
+    if len(email) > 254 or not re.fullmatch(
+        r"[^@\s]+@[^@\s]+\.[^@\s]+", email
+    ):
+        return jsonify({"error": "Enter a valid email address"}), 400
+    if not allow_subscription_request():
+        return jsonify({
+            "error": "Too many subscription requests. Try again in an hour."
+        }), 429
+
+    confirmation_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(confirmation_token.encode("utf-8")).hexdigest()
+    expires_at = (
+        datetime.now(timezone.utc) + timedelta(hours=24)
+    ).isoformat()
+    conn = get_db_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT id, is_confirmed FROM email_subscriptions WHERE email=?",
+            (email,)
+        ).fetchone()
+        if existing and existing["is_confirmed"]:
+            conn.commit()
+            return jsonify({
+                "message": "If confirmation is needed, an email will be sent shortly."
+            })
+        if existing:
+            conn.execute(
+                """
+                UPDATE email_subscriptions
+                SET confirm_token_hash=?, expires_at=?
+                WHERE id=?
+                """,
+                (token_hash, expires_at, existing["id"])
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO email_subscriptions
+                    (email, confirm_token_hash, expires_at)
+                VALUES (?, ?, ?)
+                """,
+                (email, token_hash, expires_at)
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    confirmation_url = build_public_url(
+        "confirm_email_subscription",
+        token=confirmation_token
+    )
+    try:
+        send_email(
+            email,
+            "Confirm NCC Connect email updates",
+            "Confirm your subscription to NCC Connect announcements and camp "
+            f"reminders within 24 hours:\n\n{confirmation_url}\n\n"
+            "If you did not request this, you can ignore this email."
+        )
+    except (OSError, RuntimeError, smtplib.SMTPException):
+        app.logger.exception("Could not send an email subscription confirmation")
+        return jsonify({
+            "error": "The confirmation email could not be sent. Try again later."
+        }), 503
+
+    return jsonify({
+        "message": "Check your inbox and confirm your email within 24 hours."
+    })
+
+
+@app.route("/email/confirm/<token>")
+def confirm_email_subscription(token):
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    now = datetime.now(timezone.utc).isoformat()
+    conn = get_db_connection()
+    try:
+        cursor = conn.execute(
+            """
+            UPDATE email_subscriptions
+            SET is_confirmed=1, confirm_token_hash=''
+            WHERE confirm_token_hash=? AND is_confirmed=0 AND expires_at>?
+            """,
+            (token_hash, now)
+        )
+        conn.commit()
+        if cursor.rowcount == 0:
+            abort(404)
+    finally:
+        conn.close()
+    return render_template_string(
+        "<!doctype html><title>Subscription confirmed</title>"
+        "<h1>Email updates confirmed</h1>"
+        "<p>You will receive NCC Connect announcements and camp reminders.</p>"
+    )
+
+
+@app.route("/email/unsubscribe/<token>", methods=["GET", "POST"])
+def unsubscribe_email(token):
+    serializer = URLSafeSerializer(
+        app.secret_key,
+        salt="ncc-email-unsubscribe"
+    )
+    try:
+        email = serializer.loads(token)
+    except BadSignature:
+        abort(404)
+
+    if request.method == "POST":
+        conn = get_db_connection()
+        try:
+            conn.execute(
+                "DELETE FROM email_subscriptions WHERE email=?",
+                (email,)
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return render_template_string(
+            "<!doctype html><title>Unsubscribed</title>"
+            "<h1>Email updates stopped</h1>"
+            "<p>This address has been removed from NCC Connect email updates.</p>"
+        )
+
+    return render_template_string(
+        "<!doctype html><title>Unsubscribe</title>"
+        "<h1>Stop NCC Connect email updates?</h1>"
+        "<form method='post'><button type='submit'>Unsubscribe</button></form>"
+    )
+
+
+@app.route("/api/public/upcoming-camps")
+def public_upcoming_camps():
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, name, location, start_date, end_date, description
+            FROM camps
+            WHERE COALESCE(end_date, date) >= ?
+            ORDER BY COALESCE(start_date, date), id
+            LIMIT 3
+            """,
+            (date_type.today().isoformat(),)
+        ).fetchall()
+    finally:
+        conn.close()
+    return jsonify({"camps": [dict(row) for row in rows]})
 
 
 @app.route("/api/cadet/camps")
@@ -726,6 +1401,289 @@ def set_cadet_college_verification(cadet_id):
     return jsonify({"success": True, "message": message})
 
 
+@app.route("/api/admin/cadets/<int:cadet_id>/certificates", methods=["GET"])
+@admin_required
+def get_cadet_certificates(cadet_id):
+    conn = get_db_connection()
+    try:
+        cadet = conn.execute(
+            "SELECT id, college_verified FROM cadets WHERE id=?",
+            (cadet_id,)
+        ).fetchone()
+        if not cadet:
+            return jsonify({"error": "Cadet not found"}), 404
+        if not cadet["college_verified"]:
+            return jsonify({
+                "error": "College NCC membership must be verified first"
+            }), 403
+
+        rows = conn.execute(
+            """
+            SELECT levels.level,
+                   COALESCE(cadet_certificates.status, 'Not started') AS status,
+                   cadet_certificates.exam_date
+            FROM (
+                SELECT 'A' AS level
+                UNION ALL SELECT 'B'
+                UNION ALL SELECT 'C'
+            ) AS levels
+            LEFT JOIN cadet_certificates
+              ON cadet_certificates.level = levels.level
+             AND cadet_certificates.cadet_id = ?
+            ORDER BY levels.level
+            """,
+            (cadet_id,)
+        ).fetchall()
+    finally:
+        conn.close()
+    return jsonify({
+        "college_verified": bool(cadet["college_verified"]),
+        "certificates": [dict(row) for row in rows]
+    })
+
+
+@app.route("/api/admin/certificates")
+@admin_required
+def get_admin_certificates():
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT cadets.id AS cadet_id, cadets.name, cadets.regimental_number,
+                   levels.level,
+                   COALESCE(cadet_certificates.status, 'Not started') AS status,
+                   cadet_certificates.exam_date
+            FROM cadets
+            CROSS JOIN (
+                SELECT 'A' AS level
+                UNION ALL SELECT 'B'
+                UNION ALL SELECT 'C'
+            ) AS levels
+            LEFT JOIN cadet_certificates
+              ON cadet_certificates.cadet_id=cadets.id
+             AND cadet_certificates.level=levels.level
+            WHERE cadets.college_verified=1
+            ORDER BY cadets.name COLLATE NOCASE, levels.level
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+    return jsonify({"certificates": [dict(row) for row in rows]})
+
+
+@app.route(
+    "/api/admin/cadets/<int:cadet_id>/certificates/<level>",
+    methods=["PUT"]
+)
+@admin_required
+def update_cadet_certificate(cadet_id, level):
+    if level not in {"A", "B", "C"}:
+        return jsonify({"error": "Choose certificate A, B or C"}), 400
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid certificate data"}), 400
+
+    status = data.get("status")
+    exam_date = data.get("exam_date", "")
+    valid_statuses = {
+        "Not started", "In progress", "Exam scheduled", "Passed", "Not passed"
+    }
+    if not isinstance(status, str) or status not in valid_statuses:
+        return jsonify({"error": "Choose a valid certificate status"}), 400
+    if not isinstance(exam_date, str):
+        return jsonify({"error": "Enter a valid exam date"}), 400
+    exam_date = exam_date.strip()
+    if exam_date:
+        try:
+            parsed_date = date_type.fromisoformat(exam_date)
+        except ValueError:
+            return jsonify({"error": "Enter a valid exam date"}), 400
+        if parsed_date.isoformat() != exam_date:
+            return jsonify({"error": "Enter a valid exam date"}), 400
+
+    conn = get_db_connection()
+    try:
+        cadet = conn.execute(
+            "SELECT id, college_verified FROM cadets WHERE id=?",
+            (cadet_id,)
+        ).fetchone()
+        if not cadet:
+            return jsonify({"error": "Cadet not found"}), 404
+        if not cadet["college_verified"]:
+            return jsonify({
+                "error": "College NCC membership must be verified first"
+            }), 403
+
+        conn.execute(
+            """
+            INSERT INTO cadet_certificates (cadet_id, level, status, exam_date)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(cadet_id, level) DO UPDATE SET
+                status=excluded.status,
+                exam_date=excluded.exam_date,
+                updated_at=CURRENT_TIMESTAMP
+            """,
+            (cadet_id, level, status, exam_date or None)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"success": True, "message": "Certificate progress updated"})
+
+
+@app.route("/api/admin/parades", methods=["GET"])
+@admin_required
+def get_admin_parades():
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, name, location, parade_date, notes
+            FROM parades
+            ORDER BY parades.parade_date DESC, parades.id DESC
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+    return jsonify({"parades": [dict(row) for row in rows]})
+
+
+@app.route("/api/admin/parades", methods=["POST"])
+@admin_required
+def create_parade():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid parade data"}), 400
+
+    name = data.get("name", "")
+    location = data.get("location", "")
+    parade_date = data.get("parade_date", "")
+    notes = data.get("notes", "")
+    if not all(
+        isinstance(value, str)
+        for value in (name, location, parade_date, notes)
+    ):
+        return jsonify({"error": "Parade fields must be text"}), 400
+
+    name = name.strip()
+    location = location.strip()
+    parade_date = parade_date.strip()
+    notes = notes.strip()
+    if not name or len(name) > 100 or not location or len(location) > 150:
+        return jsonify({"error": "Enter a parade name and location"}), 400
+    if len(notes) > 1000:
+        return jsonify({"error": "Parade notes are too long"}), 400
+    try:
+        parsed_date = date_type.fromisoformat(parade_date)
+    except ValueError:
+        return jsonify({"error": "Enter a valid parade date"}), 400
+    if parsed_date.isoformat() != parade_date:
+        return jsonify({"error": "Enter a valid parade date"}), 400
+
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            """
+            INSERT INTO parades (name, location, parade_date, notes)
+            VALUES (?, ?, ?, ?)
+            """,
+            (name, location, parade_date, notes)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"success": True, "message": "Parade created"})
+
+
+@app.route("/api/admin/parades/<int:parade_id>/attendance", methods=["GET"])
+@admin_required
+def get_parade_attendance(parade_id):
+    conn = get_db_connection()
+    try:
+        parade = conn.execute(
+            "SELECT id FROM parades WHERE id=?",
+            (parade_id,)
+        ).fetchone()
+        if not parade:
+            return jsonify({"error": "Parade not found"}), 404
+        rows = conn.execute(
+            """
+            SELECT cadets.id AS cadet_id, cadets.name,
+                   cadets.regimental_number,
+                   parade_attendance.status,
+                   parade_attendance.updated_at
+            FROM cadets
+            LEFT JOIN parade_attendance
+              ON parade_attendance.cadet_id=cadets.id
+             AND parade_attendance.parade_id=?
+            WHERE cadets.college_verified=1
+            ORDER BY cadets.name COLLATE NOCASE
+            """,
+            (parade_id,)
+        ).fetchall()
+    finally:
+        conn.close()
+    return jsonify({"cadets": [dict(row) for row in rows]})
+
+
+@app.route(
+    "/api/admin/parades/<int:parade_id>/attendance/<int:cadet_id>",
+    methods=["PUT"]
+)
+@admin_required
+def set_parade_attendance(parade_id, cadet_id):
+    data = request.get_json(silent=True)
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("status"), str)
+        or data["status"] not in {"Present", "Absent"}
+    ):
+        return jsonify({"error": "Choose Present or Absent"}), 400
+
+    conn = get_db_connection()
+    try:
+        eligible = conn.execute(
+            """
+            SELECT cadets.id FROM cadets
+            WHERE cadets.id=? AND cadets.college_verified=1
+              AND EXISTS (SELECT 1 FROM parades WHERE parades.id=?)
+            """,
+            (cadet_id, parade_id)
+        ).fetchone()
+        if not eligible:
+            return jsonify({
+                "error": "Verified college cadet or parade not found"
+            }), 404
+        conn.execute(
+            """
+            INSERT INTO parade_attendance (parade_id, cadet_id, status)
+            VALUES (?, ?, ?)
+            ON CONFLICT(parade_id, cadet_id) DO UPDATE SET
+                status=excluded.status,
+                updated_at=CURRENT_TIMESTAMP
+            """,
+            (parade_id, cadet_id, data["status"])
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"success": True, "message": "Parade attendance saved"})
+
+
+@app.route("/api/admin/parades/<int:parade_id>", methods=["DELETE"])
+@admin_required
+def delete_parade(parade_id):
+    conn = get_db_connection()
+    try:
+        cursor = conn.execute("DELETE FROM parades WHERE id=?", (parade_id,))
+        if cursor.rowcount == 0:
+            return jsonify({"error": "Parade not found"}), 404
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"success": True, "message": "Parade deleted"})
+
+
 # ---------------- ADD CADET ----------------
 
 @app.route("/api/admin/cadets", methods=["POST"])
@@ -734,7 +1692,7 @@ def add_cadet():
     data = request.get_json() or {}
 
     name = data.get("name", "").strip()
-    email = data.get("email", "").strip()
+    email = data.get("email", "").strip().lower()
     password = data.get("password", "")
     regimental_number = data.get("regimental_number", "").strip()
 
@@ -776,7 +1734,7 @@ def update_cadet(cadet_id):
     data = request.get_json() or {}
 
     name = data.get("name", "").strip()
-    email = data.get("email", "").strip()
+    email = data.get("email", "").strip().lower()
     regimental_number = data.get("regimental_number", "").strip()
     password = data.get("password", "")
 
@@ -882,18 +1840,40 @@ def add_announcement():
         return jsonify({"error": "Enter title and content"}), 400
 
     conn = get_db_connection()
-    cursor = conn.cursor()
+    try:
+        cursor = conn.execute(
+            """
+            INSERT INTO announcements (title, content)
+            VALUES (?, ?)
+            RETURNING id
+            """,
+            (title, content)
+        )
+        announcement_id = cursor.fetchone()["id"]
+        conn.execute(
+            """
+            INSERT INTO cadet_announcement_notifications
+                (cadet_id, announcement_id)
+            SELECT id, ?
+            FROM cadets
+            """,
+            (announcement_id,)
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
-    cursor.execute("""
-        INSERT INTO announcements (title, content)
-        VALUES (?, ?)
-    """, (title, content))
-
-    conn.commit()
-    cursor.close()
-    conn.close()
-
-    return jsonify({"message": "Announcement added successfully"})
+    notification_failures = notify_confirmed_subscribers(
+        f"NCC Connect announcement: {title}",
+        content
+    )
+    response = {"message": "Announcement added successfully"}
+    if notification_failures:
+        response["notification_warning"] = (
+            f"Email could not be delivered to {notification_failures} "
+            "subscriber(s). Check the server mail configuration and logs."
+        )
+    return jsonify(response)
 
 
 @app.route("/api/admin/announcements/<int:announcement_id>", methods=["PUT"])
@@ -939,6 +1919,55 @@ def delete_announcement(announcement_id):
     finally:
         conn.close()
     return jsonify({"message": "Announcement deleted successfully"})
+
+
+@app.route("/api/admin/announcement-replies", methods=["GET"])
+@admin_required
+def get_admin_announcement_replies():
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT replies.id, replies.announcement_id, replies.cadet_id,
+                   replies.content, replies.created_at, replies.admin_read_at,
+                   announcements.title AS announcement_title,
+                   cadets.name AS cadet_name, cadets.email AS cadet_email
+            FROM announcement_replies AS replies
+            JOIN announcements ON announcements.id = replies.announcement_id
+            JOIN cadets ON cadets.id = replies.cadet_id
+            ORDER BY replies.created_at DESC, replies.id DESC
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+
+    replies = [dict(row) for row in rows]
+    unread_count = sum(reply["admin_read_at"] is None for reply in replies)
+    return jsonify({"replies": replies, "unread_count": unread_count})
+
+
+@app.route(
+    "/api/admin/announcement-replies/<int:reply_id>/read",
+    methods=["PUT"]
+)
+@admin_required
+def mark_admin_announcement_reply_read(reply_id):
+    conn = get_db_connection()
+    try:
+        cursor = conn.execute(
+            """
+            UPDATE announcement_replies
+            SET admin_read_at=COALESCE(admin_read_at, CURRENT_TIMESTAMP)
+            WHERE id=?
+            """,
+            (reply_id,)
+        )
+        if cursor.rowcount == 0:
+            return jsonify({"error": "Announcement reply not found"}), 404
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"message": "Reply marked as read"})
 
 
 # ---------------- CREATE CAMP ----------------
@@ -1154,7 +2183,20 @@ def add_camp():
     cursor.close()
     conn.close()
 
-    return jsonify({"message": "Camp created successfully"})
+    notification_failures = notify_confirmed_subscribers(
+        f"New NCC Connect camp: {name}",
+        (
+            f"{name}\nLocation: {location}\n"
+            f"Dates: {start_date} to {end_date}\n\n{description}"
+        )
+    )
+    response = {"message": "Camp created successfully"}
+    if notification_failures:
+        response["notification_warning"] = (
+            f"Email could not be delivered to {notification_failures} "
+            "subscriber(s). Check the server mail configuration and logs."
+        )
+    return jsonify(response)
 
 
 @app.route("/api/admin/camps/<int:camp_id>", methods=["PUT"])

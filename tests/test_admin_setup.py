@@ -59,6 +59,20 @@ class AdminSetupTests(unittest.TestCase):
 
         self.assertEqual(status.json, {"setup_required": True})
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            self.client.get("/admin_dashboard.html").status_code,
+            200
+        )
+
+        login = self.client.post(
+            "/api/admin/login",
+            json={
+                "username": "local-admin",
+                "password": "a-strong-local-password",
+            },
+        )
+        self.assertEqual(login.status_code, 200)
+        self.assertTrue(login.json["success"])
 
     def test_remote_setup_is_hidden_and_rejected_without_configured_token(self):
         remote = {"REMOTE_ADDR": "203.0.113.8"}

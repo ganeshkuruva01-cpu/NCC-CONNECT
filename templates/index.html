@@ -179,6 +179,123 @@
         background: #1d633e;
     }
 
+    .quick-search {
+        max-width: 620px;
+        margin: 0 auto 28px;
+    }
+
+    .quick-search label {
+        display: block;
+        margin-bottom: 8px;
+        color: #123d27;
+        font-weight: bold;
+    }
+
+    .quick-search input {
+        width: 100%;
+        padding: 14px 16px;
+        border: 2px solid #cbd8ce;
+        border-radius: 8px;
+        background: white;
+        font-size: 16px;
+    }
+
+    .quick-search input:focus {
+        border-color: #1d633e;
+        outline: 3px solid rgba(29, 99, 62, 0.15);
+    }
+
+    .updates-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+        max-width: 1100px;
+        margin: 0 auto;
+    }
+
+    .update-panel {
+        background: white;
+        padding: 24px;
+        border-radius: 10px;
+        box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+    }
+
+    .update-panel h3 {
+        color: #123d27;
+        margin-bottom: 16px;
+    }
+
+    .update-item {
+        padding: 14px 0;
+        border-top: 1px solid #e2e8e3;
+    }
+
+    .update-item:first-of-type {
+        border-top: 0;
+    }
+
+    .update-item h4 {
+        margin: 0 0 6px;
+        color: #123d27;
+    }
+
+    .update-item p {
+        margin: 4px 0;
+        color: #555;
+        line-height: 1.5;
+    }
+
+    .update-item time {
+        color: #777;
+        font-size: 13px;
+    }
+
+    .email-subscribe {
+        max-width: 700px;
+        margin: 24px auto 0;
+        padding: 22px;
+        border-radius: 10px;
+        background: white;
+        box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+    }
+
+    .email-subscribe label {
+        display: block;
+        margin-bottom: 8px;
+        color: #123d27;
+        font-weight: bold;
+    }
+
+    .email-subscribe input {
+        width: 100%;
+        margin-bottom: 10px;
+        padding: 12px;
+        border: 1px solid #b9c9bd;
+        border-radius: 5px;
+        font-size: 16px;
+    }
+
+    .email-subscribe button {
+        padding: 11px 18px;
+        border: 0;
+        border-radius: 5px;
+        background: #123d27;
+        color: white;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    .email-subscribe button:disabled {
+        opacity: 0.65;
+        cursor: wait;
+    }
+
+    .email-subscribe p {
+        margin-top: 10px;
+        color: #555;
+        line-height: 1.5;
+    }
+
     .photo-section {
         padding: 55px 7%;
         background: #e6eee7;
@@ -304,6 +421,10 @@
             grid-template-columns: repeat(2, 1fr);
         }
 
+        .updates-grid {
+            grid-template-columns: 1fr;
+        }
+
         .hero h2 {
             font-size: 35px;
         }
@@ -334,6 +455,7 @@
     }
 </style>
 
+<link rel="stylesheet" href="{{ url_for('static', filename='site-theme.css') }}">
 </head><body><!-- HEADER -->
 
 <header>
@@ -353,7 +475,11 @@
             <a href="{{ url_for('activities') }}">Activities</a>
             <a href="{{ url_for('benefits') }}">Benefits</a>
             <a href="{{ url_for('staff') }}">Staff</a>
-            <a href="{{ url_for('login') }}">Admin Login</a>
+            {% if session.get('admin_id') %}
+                <a href="{{ url_for('admin_dashboard_page') }}">Admin Dashboard</a>
+            {% else %}
+                <a href="{{ url_for('login') }}">Admin Login</a>
+            {% endif %}
             <a href="{{ url_for('cadet_login_page') }}">Cadet Login</a>
             <a href="{{ url_for('cadet_register_page') }}">Cadet Registration</a>
         </nav>
@@ -396,6 +522,13 @@
             Everything you need to know about NCC in one place.
         </p>
 
+    </div>
+
+    <div class="quick-search">
+        <label for="featureSearch">Quickly find an NCC section</label>
+        <input id="featureSearch" type="search"
+               placeholder="Try “camp”, “certificate” or “schedule”"
+               autocomplete="off">
     </div>
 
     <div class="features">
@@ -511,6 +644,40 @@
 
 </section>
 
+<!-- PUBLIC UPDATES -->
+
+<section class="section" aria-labelledby="latest-updates-title">
+    <div class="section-title">
+        <h2 id="latest-updates-title">Latest NCC Updates</h2>
+        <p>Recent announcements and upcoming camps published by the NCC admin.</p>
+    </div>
+
+    <div class="updates-grid">
+        <div class="update-panel">
+            <h3>Announcements</h3>
+            <div id="publicAnnouncements" aria-live="polite">
+                Loading announcements...
+            </div>
+        </div>
+        <div class="update-panel">
+            <h3>Upcoming Camps</h3>
+            <div id="upcomingCamps" aria-live="polite">
+                Loading upcoming camps...
+            </div>
+        </div>
+    </div>
+
+    <form class="email-subscribe" id="emailSubscriptionForm">
+        <label for="subscriptionEmail">Get announcement and camp email updates</label>
+        <input id="subscriptionEmail" name="email" type="email"
+               maxlength="254" autocomplete="email" required
+               placeholder="you@example.com">
+        <button id="subscriptionSubmit" type="submit">Subscribe by email</button>
+        <p>Confirm your email to subscribe. Camp reminders arrive 7 days and 1 day before camp. Unsubscribe anytime.</p>
+        <p id="subscriptionMessage" role="status" aria-live="polite"></p>
+    </form>
+</section>
+
 <!-- PERSONAL PHOTO GALLERY -->
 
 <section class="photo-section" aria-labelledby="photo-gallery-title">
@@ -569,6 +736,124 @@
 </dialog>
 
 <script>
+    const featureSearch = document.getElementById("featureSearch");
+    const featureCards = [...document.querySelectorAll(".feature-card")];
+
+    featureSearch.addEventListener("input", () => {
+        const query = featureSearch.value.trim().toLowerCase();
+        featureCards.forEach((card) => {
+            card.hidden = query !== "" && !card.textContent.toLowerCase().includes(query);
+        });
+    });
+
+    function formatPublicDate(value) {
+        if (!value) return "";
+        const date = new Date(`${value}T00:00:00`);
+        if (Number.isNaN(date.getTime())) return value;
+        return date.toLocaleDateString(undefined, {
+            year: "numeric",
+            month: "short",
+            day: "numeric"
+        });
+    }
+
+    document.getElementById("emailSubscriptionForm").addEventListener(
+        "submit",
+        async (event) => {
+            event.preventDefault();
+            const button = document.getElementById("subscriptionSubmit");
+            const message = document.getElementById("subscriptionMessage");
+            button.disabled = true;
+            message.textContent = "Sending confirmation...";
+            try {
+                const response = await fetch("/api/public/email-subscriptions", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({
+                        email: document.getElementById("subscriptionEmail").value
+                    })
+                });
+                const result = await response.json();
+                if (!response.ok) {
+                    throw new Error(result.error || "Subscription request failed");
+                }
+                message.textContent = result.message;
+                event.target.reset();
+            } catch (error) {
+                message.textContent = error.message;
+            } finally {
+                button.disabled = false;
+            }
+        }
+    );
+
+    async function loadPublicUpdates() {
+        const announcementContainer = document.getElementById("publicAnnouncements");
+        const campContainer = document.getElementById("upcomingCamps");
+
+        try {
+            const [announcementResponse, campResponse] = await Promise.all([
+                fetch("/api/public/announcements"),
+                fetch("/api/public/upcoming-camps")
+            ]);
+            if (!announcementResponse.ok || !campResponse.ok) {
+                throw new Error("Updates are unavailable");
+            }
+
+            const announcementData = await announcementResponse.json();
+            announcementContainer.replaceChildren();
+            if (announcementData.announcements.length === 0) {
+                const empty = document.createElement("p");
+                empty.textContent = "No announcements have been published yet.";
+                announcementContainer.appendChild(empty);
+            } else {
+                announcementData.announcements.forEach((announcement) => {
+                    const item = document.createElement("article");
+                    item.className = "update-item";
+                    const title = document.createElement("h4");
+                    title.textContent = announcement.title;
+                    const content = document.createElement("p");
+                    content.textContent = announcement.content;
+                    const date = document.createElement("time");
+                    date.dateTime = announcement.created_at || "";
+                    date.textContent = announcement.created_at
+                        ? formatPublicDate(announcement.created_at.slice(0, 10))
+                        : "";
+                    item.append(title, content, date);
+                    announcementContainer.appendChild(item);
+                });
+            }
+
+            const campData = await campResponse.json();
+            campContainer.replaceChildren();
+            if (campData.camps.length === 0) {
+                const empty = document.createElement("p");
+                empty.textContent = "No upcoming camps are scheduled.";
+                campContainer.appendChild(empty);
+            } else {
+                campData.camps.forEach((camp) => {
+                    const item = document.createElement("article");
+                    item.className = "update-item";
+                    const title = document.createElement("h4");
+                    title.textContent = camp.name;
+                    const location = document.createElement("p");
+                    location.textContent = camp.location;
+                    const date = document.createElement("time");
+                    date.textContent = camp.end_date && camp.end_date !== camp.start_date
+                        ? `${formatPublicDate(camp.start_date)} - ${formatPublicDate(camp.end_date)}`
+                        : formatPublicDate(camp.start_date);
+                    item.append(title, location, date);
+                    campContainer.appendChild(item);
+                });
+            }
+        } catch (error) {
+            announcementContainer.textContent = "Updates could not be loaded.";
+            campContainer.textContent = "Upcoming camps could not be loaded.";
+        }
+    }
+
+    loadPublicUpdates();
+
     const galleryPhotos = [
         { file: "ncc-photo-1.jpeg", caption: "Cadets in ceremonial uniform" },
         { file: "ncc-photo-2.jpeg", caption: "Cadets receiving certificates" },

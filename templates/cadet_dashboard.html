@@ -113,6 +113,20 @@ nav a {
     color: #214b2b;
 }
 
+.announcement-reply-form textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 90px;
+    margin: 8px 0;
+}
+
+.announcement-reply {
+    padding: 10px;
+    border-left: 3px solid #386b40;
+    margin: 10px 0;
+    overflow-wrap: anywhere;
+}
+
 button.action {
     background: #214b2b;
     color: white;
@@ -166,6 +180,7 @@ footer {
     }
 }
 </style>
+<link rel="stylesheet" href="{{ url_for('static', filename='site-theme.css') }}">
 </head>
 
 <body>
@@ -178,9 +193,12 @@ footer {
 <nav>
     <a href="index.html">Home</a>
     <a href="#overview">Dashboard</a>
-    <a href="#announcements">Announcements</a>
+    <a href="#profile">My Profile</a>
+    <a href="#announcements">Announcements <span id="unreadAnnouncementCount"></span></a>
     <a href="#camps">NCC Camps</a>
     <a href="#registrations">My Registrations</a>
+    <a href="#parades">Parade Attendance</a>
+    <a href="#certificates">Certificates</a>
 </nav>
 
 <div class="container">
@@ -189,6 +207,23 @@ footer {
         <h2>Welcome, <span id="cadetName">Cadet</span>!</h2>
         <p>Welcome to NCC Connect. Stay updated with NCC activities and camps.</p>
         <p>Email: <span id="cadetEmail">Loading...</span></p>
+    </section>
+
+    <section class="section" id="profile">
+        <h2>My Profile</h2>
+        <p>Your name, email and regimental number are managed by the NCC admin.</p>
+        <form id="profileForm">
+            <label for="profilePhone">Phone number</label>
+            <input id="profilePhone" type="tel" maxlength="30"
+                   autocomplete="tel">
+            <label for="profileCourse">College / course</label>
+            <input id="profileCourse" type="text" maxlength="100">
+            <label for="profileAcademicYear">Academic year</label>
+            <input id="profileAcademicYear" type="text" maxlength="30"
+                   placeholder="For example: 2nd year">
+            <button class="action" type="submit">Save Profile</button>
+        </form>
+        <p id="profileMessage" role="status" aria-live="polite"></p>
     </section>
 
     <div class="cards">
@@ -212,6 +247,7 @@ footer {
 
     <section class="section" id="announcements">
         <h2>NCC Announcements</h2>
+        <p id="announcementNoticeSummary" role="status" aria-live="polite"></p>
         <div id="announcementList">
             Loading announcements...
         </div>
@@ -243,6 +279,46 @@ footer {
                     <tr>
                         <td colspan="5">Loading registrations...</td>
                     </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="section" id="parades">
+        <h2>Parade & Training Attendance</h2>
+        <p>Attendance is recorded by NCC admins for verified college cadets.</p>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Parade / Training</th>
+                        <th>Location</th>
+                        <th>Date</th>
+                        <th>Notes</th>
+                        <th>Attendance</th>
+                    </tr>
+                </thead>
+                <tbody id="paradeList">
+                    <tr><td colspan="5">Loading parade records...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="section" id="certificates">
+        <h2>Certificate Progress</h2>
+        <p>Check with your NCC admin for official certificate records and results.</p>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Certificate</th>
+                        <th>Progress</th>
+                        <th>Exam date</th>
+                    </tr>
+                </thead>
+                <tbody id="certificateList">
+                    <tr><td colspan="3">Loading certificate progress...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -292,11 +368,41 @@ async function loadProfile() {
 
         document.getElementById("cadetEmail").textContent =
             data.cadet.email;
+        document.getElementById("profilePhone").value =
+            data.cadet.phone || "";
+        document.getElementById("profileCourse").value =
+            data.cadet.college_course || "";
+        document.getElementById("profileAcademicYear").value =
+            data.cadet.academic_year || "";
 
     } catch (error) {
         console.error(error);
     }
 }
+
+document.getElementById("profileForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const message = document.getElementById("profileMessage");
+    const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    message.textContent = "";
+    try {
+        const result = await api("/api/cadet/profile", {
+            method: "PUT",
+            body: JSON.stringify({
+                phone: document.getElementById("profilePhone").value,
+                college_course: document.getElementById("profileCourse").value,
+                academic_year:
+                    document.getElementById("profileAcademicYear").value
+            })
+        });
+        message.textContent = result.message;
+    } catch (error) {
+        message.textContent = error.message;
+    } finally {
+        submitButton.disabled = false;
+    }
+});
 
 // Load Announcements
 
@@ -312,6 +418,16 @@ async function loadAnnouncements() {
         document.getElementById("announcementCount").textContent =
             data.announcements.length;
 
+        const unreadCount = data.announcements.filter(
+            item => !item.is_read
+        ).length;
+        document.getElementById("unreadAnnouncementCount").textContent =
+            unreadCount ? "(" + unreadCount + " new)" : "";
+        document.getElementById("announcementNoticeSummary").textContent =
+            unreadCount
+                ? unreadCount + " new announcement notification(s)."
+                : "You are up to date.";
+
         if (data.announcements.length === 0) {
             container.textContent = "No announcements available.";
             return;
@@ -324,6 +440,11 @@ async function loadAnnouncements() {
 
             const title = document.createElement("h3");
             title.textContent = item.title;
+            if (!item.is_read) {
+                const badge = document.createElement("strong");
+                badge.textContent = "  New";
+                title.appendChild(badge);
+            }
 
             const content = document.createElement("p");
             content.textContent = item.content;
@@ -332,6 +453,79 @@ async function loadAnnouncements() {
             date.textContent = "Published: " + item.created_at;
 
             div.append(title, content, date);
+
+            if (!item.is_read) {
+                const readButton = document.createElement("button");
+                readButton.className = "action";
+                readButton.textContent = "Mark as read";
+                readButton.addEventListener("click", async () => {
+                    readButton.disabled = true;
+                    try {
+                        await api(
+                            "/api/cadet/announcements/" + item.id + "/read",
+                            {method: "PUT"}
+                        );
+                        await loadAnnouncements();
+                    } catch (error) {
+                        readButton.disabled = false;
+                        document.getElementById(
+                            "announcementNoticeSummary"
+                        ).textContent = error.message;
+                    }
+                });
+                div.appendChild(readButton);
+            }
+
+            const replies = document.createElement("div");
+            item.my_replies.forEach(reply => {
+                const replyItem = document.createElement("p");
+                replyItem.className = "announcement-reply";
+                replyItem.textContent =
+                    "Your private reply (" + reply.created_at + "): " +
+                    reply.content;
+                replies.appendChild(replyItem);
+            });
+
+            const replyForm = document.createElement("form");
+            replyForm.className = "announcement-reply-form";
+            const replyInput = document.createElement("textarea");
+            replyInput.maxLength = 2000;
+            replyInput.required = true;
+            replyInput.placeholder = "Reply privately to the NCC admin";
+            const replyButton = document.createElement("button");
+            replyButton.className = "action";
+            replyButton.type = "submit";
+            replyButton.textContent = "Send reply";
+            const replyMessage = document.createElement("p");
+            replyMessage.id = "replyMessage-" + item.id;
+            replyMessage.setAttribute("role", "status");
+            replyMessage.setAttribute("aria-live", "polite");
+            replyForm.append(replyInput, replyButton);
+            replyForm.addEventListener("submit", async event => {
+                event.preventDefault();
+                replyButton.disabled = true;
+                replyMessage.textContent = "";
+                try {
+                    const result = await api(
+                        "/api/cadet/announcements/" + item.id + "/replies",
+                        {
+                            method: "POST",
+                            body: JSON.stringify({content: replyInput.value})
+                        }
+                    );
+                    await loadAnnouncements();
+                    const updatedMessage = document.getElementById(
+                        "replyMessage-" + item.id
+                    );
+                    if (updatedMessage) {
+                        updatedMessage.textContent = result.message;
+                    }
+                } catch (error) {
+                    replyMessage.textContent = error.message;
+                    replyButton.disabled = false;
+                }
+            });
+            div.append(replies, replyForm, replyMessage);
             container.appendChild(div);
         });
 
@@ -469,6 +663,68 @@ async function loadRegistrations() {
     }
 }
 
+async function loadParades() {
+    const table = document.getElementById("paradeList");
+    try {
+        const data = await api("/api/cadet/parades");
+        table.replaceChildren();
+        if (data.parades.length === 0) {
+            table.innerHTML =
+                "<tr><td colspan='5'>No parade records yet.</td></tr>";
+            return;
+        }
+        data.parades.forEach(parade => {
+            const row = document.createElement("tr");
+            [
+                parade.name,
+                parade.location,
+                parade.parade_date,
+                parade.notes || "",
+                parade.attendance_status || "Not recorded"
+            ].forEach(value => {
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.appendChild(cell);
+            });
+            table.appendChild(row);
+        });
+    } catch (error) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 5;
+        cell.textContent = "Unable to load parade records: " + error.message;
+        row.appendChild(cell);
+        table.replaceChildren(row);
+    }
+}
+
+async function loadCertificates() {
+    const table = document.getElementById("certificateList");
+    try {
+        const data = await api("/api/cadet/certificates");
+        table.replaceChildren();
+        data.certificates.forEach(certificate => {
+            const row = document.createElement("tr");
+            const level = document.createElement("td");
+            const status = document.createElement("td");
+            const examDate = document.createElement("td");
+            level.textContent = "Certificate " + certificate.level;
+            status.textContent = certificate.status;
+            examDate.textContent = certificate.exam_date || "Not scheduled";
+            row.append(level, status, examDate);
+            table.appendChild(row);
+        });
+    } catch (error) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 3;
+        cell.textContent =
+            "Unable to load certificate progress: " + error.message;
+        row.appendChild(cell);
+        table.replaceChildren(row);
+    }
+}
+
 // Logout
 
 async function logout() {
@@ -488,6 +744,21 @@ loadProfile();
 loadAnnouncements();
 loadCamps();
 loadRegistrations();
+loadParades();
+loadCertificates();
+
+setInterval(() => {
+    if (document.visibilityState !== "visible") {
+        return;
+    }
+
+    const hasReplyDraft = Array.from(
+        document.querySelectorAll(".announcement-reply-form textarea")
+    ).some(input => input.value.trim());
+    if (!hasReplyDraft) {
+        loadAnnouncements();
+    }
+}, 30000);
 
 </script>
 

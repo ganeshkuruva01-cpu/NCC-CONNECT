@@ -118,8 +118,14 @@ th {
         overflow-x: auto;
         white-space: nowrap;
     }
+
+    .attendance-roster-item {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
 }
 </style>
+<link rel="stylesheet" href="{{ url_for('static', filename='site-theme.css') }}">
 </head>
 
 <body>
@@ -129,6 +135,24 @@ th {
 <p>Manage NCC Cadets</p>
 <button onclick="logout()">Logout</button>
 </header>
+
+<div class="card">
+<h2>Change Admin Password</h2>
+<p>Verify your current password before setting a new password of at least 12 characters.</p>
+<form id="adminPasswordForm">
+    <input id="currentAdminPassword" type="password" minlength="1"
+           maxlength="256" autocomplete="current-password"
+           placeholder="Current password" required>
+    <input id="newAdminPassword" type="password" minlength="12"
+           maxlength="256" autocomplete="new-password"
+           placeholder="New password (at least 12 characters)" required>
+    <input id="confirmAdminPassword" type="password" minlength="12"
+           maxlength="256" autocomplete="new-password"
+           placeholder="Confirm new password" required>
+    <button type="submit">Update Password</button>
+</form>
+<p id="adminPasswordMessage" role="status" aria-live="polite"></p>
+</div>
 
 <div class="card">
 <h2>Dashboard Statistics</h2>
@@ -176,6 +200,39 @@ oninput="loadCadets()">
 </div>
 
 <div class="card">
+<h2>Parade Schedule & Attendance</h2>
+<p>Parade attendance is recorded manually for verified college cadets.</p>
+<input id="paradeName" maxlength="100" placeholder="Parade / training name">
+<input id="paradeLocation" maxlength="150" placeholder="Location">
+<label for="paradeDate">Date</label>
+<input id="paradeDate" type="date">
+<textarea id="paradeNotes" maxlength="1000" placeholder="Notes (optional)"></textarea>
+<button onclick="createParade()">Schedule Parade</button>
+<p id="paradeMessage" role="status" aria-live="polite"></p>
+<div id="paradeList" aria-live="polite">Loading parade schedule...</div>
+</div>
+
+<div class="card">
+<h2>Certificate Progress</h2>
+<p>Update A, B and C certificate progress for verified college cadets.</p>
+<div class="table-container">
+<table>
+<thead>
+<tr>
+<th>Cadet</th>
+<th>Certificate</th>
+<th>Status</th>
+<th>Exam date</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody id="certificateTable"></tbody>
+</table>
+</div>
+<p id="certificateMessage" role="status" aria-live="polite"></p>
+</div>
+
+<div class="card">
 <h2>Create Announcement</h2>
 <input id="announcementTitle" placeholder="Announcement Title">
 <textarea id="announcementContent" placeholder="Announcement Content"></textarea>
@@ -183,6 +240,10 @@ oninput="loadCadets()">
 <p id="announcementMessage" role="status" aria-live="polite"></p>
 <h3>Current Announcements</h3>
 <div id="announcementList" aria-live="polite">Loading announcements...</div>
+<h3>Cadet Replies <span id="unreadAnnouncementReplyCount">0</span> unread</h3>
+<div id="announcementReplyList" aria-live="polite">
+    Loading cadet replies...
+</div>
 </div>
 
 <div class="card">
@@ -337,6 +398,231 @@ async function verifyCadet(cadet) {
     }
 }
 
+async function createParade() {
+    const message = document.getElementById("paradeMessage");
+    try {
+        const result = await api("/api/admin/parades", {
+            method: "POST",
+            body: JSON.stringify({
+                name: document.getElementById("paradeName").value,
+                location: document.getElementById("paradeLocation").value,
+                parade_date: document.getElementById("paradeDate").value,
+                notes: document.getElementById("paradeNotes").value
+            })
+        });
+        message.textContent = result.message;
+        document.getElementById("paradeName").value = "";
+        document.getElementById("paradeLocation").value = "";
+        document.getElementById("paradeDate").value = "";
+        document.getElementById("paradeNotes").value = "";
+        await loadParades();
+    } catch (e) {
+        message.textContent = e.message;
+    }
+}
+
+async function loadParades() {
+    const container = document.getElementById("paradeList");
+    container.textContent = "Loading parade schedule...";
+    try {
+        const data = await api("/api/admin/parades");
+        container.replaceChildren();
+        if (data.parades.length === 0) {
+            container.textContent = "No parades have been scheduled.";
+            return;
+        }
+
+        data.parades.forEach(parade => {
+            const item = document.createElement("article");
+            item.className = "managed-item";
+            const title = document.createElement("h4");
+            const details = document.createElement("p");
+            const notes = document.createElement("p");
+            const attendance = document.createElement("div");
+            const deleteButton = document.createElement("button");
+
+            title.textContent = parade.name;
+            details.textContent = parade.location + " | " + parade.parade_date;
+            notes.textContent = parade.notes || "";
+            deleteButton.textContent = "Delete parade";
+            deleteButton.className = "delete";
+            deleteButton.onclick = () => deleteParade(parade.id);
+            item.append(title, details, notes, deleteButton, attendance);
+            container.appendChild(item);
+            loadParadeRoster(parade.id, attendance);
+        });
+    } catch (e) {
+        container.textContent = "Could not load parades: " + e.message;
+    }
+}
+
+async function loadParadeRoster(paradeId, container) {
+    container.textContent = "Loading attendance roster...";
+    try {
+        const data = await api(
+            "/api/admin/parades/" + paradeId + "/attendance"
+        );
+        container.replaceChildren();
+        const heading = document.createElement("h5");
+        heading.textContent = "Verified cadet roll call";
+        container.appendChild(heading);
+
+        if (data.cadets.length === 0) {
+            container.append("No verified college cadets to mark.");
+            return;
+        }
+
+        data.cadets.forEach(cadet => {
+            const row = document.createElement("div");
+            row.className = "attendance-roster-item";
+            const label = document.createElement("span");
+            label.textContent = cadet.name +
+                (cadet.regimental_number
+                    ? " (" + cadet.regimental_number + ")"
+                    : "");
+            const status = document.createElement("select");
+            [
+                ["", "Not marked"],
+                ["Present", "Present"],
+                ["Absent", "Absent"]
+            ].forEach(([value, text]) => {
+                const option = document.createElement("option");
+                option.value = value;
+                option.textContent = text;
+                status.appendChild(option);
+            });
+            status.value = cadet.status || "";
+
+            const saveButton = document.createElement("button");
+            saveButton.textContent = "Save";
+            saveButton.onclick = async () => {
+                if (!status.value) {
+                    alert("Choose Present or Absent first.");
+                    return;
+                }
+                saveButton.disabled = true;
+                try {
+                    await api(
+                        "/api/admin/parades/" + paradeId +
+                            "/attendance/" + cadet.cadet_id,
+                        {
+                            method: "PUT",
+                            body: JSON.stringify({status: status.value})
+                        }
+                    );
+                    saveButton.textContent = "Saved";
+                } catch (e) {
+                    alert("Could not save attendance: " + e.message);
+                } finally {
+                    saveButton.disabled = false;
+                }
+            };
+            row.append(label, status, saveButton);
+            container.appendChild(row);
+        });
+    } catch (e) {
+        container.textContent = "Could not load roster: " + e.message;
+    }
+}
+
+async function deleteParade(paradeId) {
+    if (!confirm("Delete this parade and its attendance records?")) return;
+    try {
+        await api("/api/admin/parades/" + paradeId, {method: "DELETE"});
+        await loadParades();
+    } catch (e) {
+        document.getElementById("paradeMessage").textContent = e.message;
+    }
+}
+
+async function loadCertificateProgress() {
+    const table = document.getElementById("certificateTable");
+    table.replaceChildren();
+    try {
+        const data = await api("/api/admin/certificates");
+        if (data.certificates.length === 0) {
+            const row = document.createElement("tr");
+            const cell = document.createElement("td");
+            cell.colSpan = 5;
+            cell.textContent = "Verify college cadets to manage certificates.";
+            row.appendChild(cell);
+            table.appendChild(row);
+            return;
+        }
+
+        const statuses = [
+            "Not started",
+            "In progress",
+            "Exam scheduled",
+            "Passed",
+            "Not passed"
+        ];
+        data.certificates.forEach(certificate => {
+            const row = document.createElement("tr");
+            const cadetCell = document.createElement("td");
+            cadetCell.textContent = certificate.name +
+                (certificate.regimental_number
+                    ? " (" + certificate.regimental_number + ")"
+                    : "");
+            const levelCell = document.createElement("td");
+            levelCell.textContent = "Certificate " + certificate.level;
+            const statusCell = document.createElement("td");
+            const status = document.createElement("select");
+            statuses.forEach(value => {
+                const option = document.createElement("option");
+                option.value = value;
+                option.textContent = value;
+                status.appendChild(option);
+            });
+            status.value = certificate.status;
+            statusCell.appendChild(status);
+
+            const dateCell = document.createElement("td");
+            const examDate = document.createElement("input");
+            examDate.type = "date";
+            examDate.value = certificate.exam_date || "";
+            dateCell.appendChild(examDate);
+
+            const actionCell = document.createElement("td");
+            const saveButton = document.createElement("button");
+            saveButton.textContent = "Save";
+            saveButton.onclick = async () => {
+                saveButton.disabled = true;
+                try {
+                    const result = await api(
+                        "/api/admin/cadets/" + certificate.cadet_id +
+                            "/certificates/" + certificate.level,
+                        {
+                            method: "PUT",
+                            body: JSON.stringify({
+                                status: status.value,
+                                exam_date: examDate.value
+                            })
+                        }
+                    );
+                    document.getElementById("certificateMessage").textContent =
+                        result.message;
+                } catch (e) {
+                    document.getElementById("certificateMessage").textContent =
+                        e.message;
+                } finally {
+                    saveButton.disabled = false;
+                }
+            };
+            actionCell.appendChild(saveButton);
+            row.append(cadetCell, levelCell, statusCell, dateCell, actionCell);
+            table.appendChild(row);
+        });
+    } catch (e) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 5;
+        cell.textContent = "Could not load certificate progress: " + e.message;
+        row.appendChild(cell);
+        table.appendChild(row);
+    }
+}
+
 async function addCadet() {
     try {
         const data = {
@@ -428,7 +714,9 @@ async function addAnnouncement() {
             })
         });
 
-        message.textContent = result.message;
+        message.textContent = result.notification_warning
+            ? result.message + " " + result.notification_warning
+            : result.message;
         document.getElementById("announcementTitle").value = "";
         document.getElementById("announcementContent").value = "";
         await loadAnnouncements();
@@ -457,7 +745,6 @@ async function loadAnnouncements() {
             const title = document.createElement("h4");
             const content = document.createElement("p");
             const actions = document.createElement("div");
-            const attendance = document.createElement("div");
             const editButton = document.createElement("button");
             const deleteButton = document.createElement("button");
 
@@ -476,6 +763,60 @@ async function loadAnnouncements() {
         });
     } catch (e) {
         container.textContent = "Could not load announcements: " + e.message;
+    }
+}
+
+async function loadAnnouncementReplies() {
+    const container = document.getElementById("announcementReplyList");
+    try {
+        const data = await api("/api/admin/announcement-replies");
+        document.getElementById("unreadAnnouncementReplyCount").textContent =
+            data.unread_count;
+        container.replaceChildren();
+
+        if (data.replies.length === 0) {
+            container.textContent = "No cadet replies yet.";
+            return;
+        }
+
+        data.replies.forEach(reply => {
+            const item = document.createElement("article");
+            const heading = document.createElement("h4");
+            const details = document.createElement("p");
+            const content = document.createElement("p");
+
+            heading.textContent = reply.announcement_title;
+            details.textContent = reply.cadet_name + " (" + reply.cadet_email +
+                ") - " + reply.created_at +
+                (reply.admin_read_at ? "" : " - New");
+            content.textContent = reply.content;
+            item.append(heading, details, content);
+
+            if (!reply.admin_read_at) {
+                const readButton = document.createElement("button");
+                readButton.textContent = "Mark as read";
+                readButton.onclick = async () => {
+                    readButton.disabled = true;
+                    try {
+                        await api(
+                            "/api/admin/announcement-replies/" +
+                                reply.id + "/read",
+                            {method: "PUT"}
+                        );
+                        await loadAnnouncementReplies();
+                    } catch (error) {
+                        readButton.disabled = false;
+                        details.textContent += " - " + error.message;
+                    }
+                };
+                item.appendChild(readButton);
+            }
+
+            item.className = "managed-item";
+            container.appendChild(item);
+        });
+    } catch (error) {
+        container.textContent = "Could not load cadet replies: " + error.message;
     }
 }
 
@@ -527,7 +868,9 @@ async function addCamp() {
             })
         });
 
-        message.textContent = result.message;
+        message.textContent = result.notification_warning
+            ? result.message + " " + result.notification_warning
+            : result.message;
         document.getElementById("campName").value = "";
         document.getElementById("campLocation").value = "";
         document.getElementById("campStartDate").value = "";
@@ -560,6 +903,7 @@ async function loadCamps() {
             const details = document.createElement("p");
             const description = document.createElement("p");
             const actions = document.createElement("div");
+            const attendance = document.createElement("div");
             const editButton = document.createElement("button");
             const deleteButton = document.createElement("button");
 
@@ -770,10 +1114,33 @@ async function logout() {
     window.location.href = "/login";
 }
 
+document.getElementById("adminPasswordForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const message = document.getElementById("adminPasswordMessage");
+    try {
+        const result = await api("/api/admin/password", {
+            method: "PUT",
+            body: JSON.stringify({
+                current_password: document.getElementById("currentAdminPassword").value,
+                new_password: document.getElementById("newAdminPassword").value,
+                confirm_password: document.getElementById("confirmAdminPassword").value
+            })
+        });
+        message.textContent = result.message;
+        event.target.reset();
+    } catch (error) {
+        message.textContent = error.message;
+    }
+});
+
 loadStats();
 loadCadets();
+loadCertificateProgress();
+loadParades();
 loadAnnouncements();
+loadAnnouncementReplies();
 loadCamps();
+setInterval(loadAnnouncementReplies, 30000);
 
 </script>
 </body>
